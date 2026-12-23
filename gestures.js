@@ -1,0 +1,323 @@
+// Trazo · movimiento: muelles, transiciones de lista y gestos
+'use strict';
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const rubber = (o, dim, c = .55) => (o * dim * c) / (dim + c * Math.abs(o));
+const project = (v, d = .99) => (v / 1000) * d / (1 - d);
+
+/* ───────── Muelle interrumpible (amortiguación + respuesta) ───────── */
+class Spring {
+  constructor(x, draw, { d = 1, r = .36 } = {}) { Object.assign(this, { x, v: 0, t: x, draw, d, r }); }
+  to(t, { v, d, r, done } = {}) {
+    this.t = t; if (v != null) this.v = v; if (d) this.d = d; if (r) this.r = r; this.done = done;
+    if (RM.matches) { this.x = t; this.v = 0; this.draw(t); const f = this.done; this.done = null; f && f(); return this; }
+    if (!Spring.live.has(this)) { Spring.live.add(this); if (!Spring.raf) { Spring.last = performance.now(); Spring.raf = requestAnimationFrame(Spring.tick); } }
+    return this;
+  }
+  set(x) { Spring.live.delete(this); this.done = null; this.x = this.t = x; this.v = 0; this.draw(x); return this; }
+  step(dt) {
+    const w = 2 * Math.PI / this.r, k = w * w, c = 2 * this.d * w;
+    for (let n = Math.ceil(dt / .004), h = dt / n; n--;) { this.v += (-k * (this.x - this.t) - c * this.v) * h; this.x += this.v * h; }
+    if (Math.abs(this.x - this.t) < this.eps && Math.abs(this.v) < this.eps * 20) { this.x = this.t; this.v = 0; return true; }
+  }
+  get eps() { return Math.abs(this.t) > 2 || Math.abs(this.x) > 2 ? .3 : .002; }
+}
+Spring.live = new Set(); Spring.raf = 0;
+Spring.tick = now => {
+  const dt = clamp((now - Spring.last) / 1000, .001, .05); Spring.last = now; // el reloj del cuadro puede ir por detrás del de entrada
+  for (const s of [...Spring.live]) { const end = s.step(dt); s.draw(s.x); if (end) { Spring.live.delete(s); const f = s.done; s.done = null; f && f(); } }
+  Spring.raf = Spring.live.size ? requestAnimationFrame(Spring.tick) : 0;
+};
+// la misma física como curva CSS, para transiciones que nadie agarra
+const springCSS = (d, r) => { const s = new Spring(0, () => { }, { d, r }); s.t = 1; const p = [0], T = r * (d < 1 ? 2.1 : 1.5); for (let i = 1; i <= 40; i++) { s.step(T / 40); p.push(+s.x.toFixed(4)); } p[40] = 1; return [`linear(${p.join(',')})`, T]; };
+const [EASE, EASE_T] = springCSS(1, .38), [BOUNCE, BOUNCE_T] = springCSS(.74, .4);
+document.documentElement.style.setProperty('--ease', EASE); document.documentElement.style.setProperty('--t', EASE_T + 's');
+document.documentElement.style.setProperty('--bounce', BOUNCE); document.documentElement.style.setProperty('--tb', BOUNCE_T + 's');
+const anim = (el, kf, o = {}) => { if (RM.matches) kf = Object.fromEntries(Object.entries(kf).filter(([k]) => k === 'opacity')); return el.animate(kf, { duration: EASE_T * 1000, easing: EASE, ...o }); };
+
+function tick() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
+
+/* ───────── Entradas y salidas de lista ───────── */
+function capture() {
+  const nodes = new Map(), lists = new Map();
+  $$('.page:not([hidden]) .list').forEach(l => {
+    lists.set(l, { view: l.dataset.view, h: l.offsetHeight });
+    $$('[data-k]', l).forEach(n => nodes.set(n, { p: n.parentNode, prev: n.previousElementSibling, h: n.offsetHeight, l }));
+  });
+  return { nodes, lists };
+}
+function animate(snap) {
+  const same = l => l.isConnected && snap.lists.has(l) && snap.lists.get(l).view === l.dataset.view;
+  snap.lists.forEach((o, l) => {
+    if (!l.isConnected || o.view === l.dataset.view) return;
+    const dir = +l.dataset.dir || 0, h = l.offsetHeight;
+    if (h !== o.h) { l.style.overflow = 'hidden'; anim(l, { height: [o.h + 'px', h + 'px'] }).onfinish = () => l.style.overflow = ''; }
+    [...l.children].forEach(c => anim(c, { opacity: [0, 1], transform: [`translate3d(${dir * 28}px,0,0)`, 'none'] }));
+  });
+  if (snap.nodes.size > 260) return;
+  const clip = (n, kf, end) => { n.style.overflow = 'hidden'; anim(n, kf).onfinish = () => { n.style.overflow = ''; end && end(); }; };
+  snap.nodes.forEach((o, n) => {
+    if (!same(o.l) || !o.h) return;
+    if (n.isConnected) {
+      if (!n.classList.contains('grp')) { const h = n.offsetHeight; if (Math.abs(h - o.h) > 1) clip(n, { height: [o.h + 'px', h + 'px'] }); }
+    } else if (o.p.isConnected && !RM.matches) { // se fue: colapsa en su sitio
+      const ref = o.prev && o.prev.parentNode === o.p ? o.prev.nextSibling : o.p.firstChild;
+      delete n.dataset.k; n.inert = true; n.style.pointerEvents = 'none'; o.p.insertBefore(n, ref);
+      clip(n, { height: [o.h + 'px', '0px'], opacity: [1, 0, 0] }, () => n.remove());
+    }
+  });
+  const fresh = new Set();
+  $$('.page:not([hidden]) .list').forEach(l => same(l) && $$('[data-k]', l).forEach(n => {
+    if (snap.nodes.has(n)) return; fresh.add(n);
+    if (fresh.has(n.parentNode.closest('[data-k]'))) return;
+    clip(n, { height: ['0px', n.offsetHeight + 'px'], opacity: [0, .3, 1] });
+  }));
+}
+
+/* ───────── Coordinación ───────── */
+const G = { busy: 0, wait: [], quietUntil: 0 };
+const whenIdle = fn => G.busy ? G.wait.push(fn) : fn();
+const release = () => { G.busy = 0; const w = G.wait; G.wait = []; if (w.length) w[w.length - 1](); };
+const hush = () => G.quietUntil = performance.now() + 350;
+addEventListener('click', e => { if (performance.now() < G.quietUntil && e.isTrusted && e.detail) { e.stopPropagation(); e.preventDefault(); G.quietUntil = 0; } }, true);
+class Track { // historial corto para la velocidad al soltar
+  constructor() { this.p = []; }
+  add(x, y) { const t = performance.now(); this.p.push([t, x, y]); while (this.p.length > 2 && t - this.p[0][0] > 90) this.p.shift(); }
+  get v() { const a = this.p[0], b = this.p[this.p.length - 1], dt = b && a ? b[0] - a[0] : 0; return dt < 8 || performance.now() - b[0] > 80 ? [0, 0] : [(b[1] - a[1]) / dt * 1000, (b[2] - a[2]) / dt * 1000]; }
+}
+
+/* ───────── Filas: deslizar, mantener pulsado, arrastrar ───────── */
+let R = null; // gesto en curso sobre una fila
+const ACT = 76;
+function rowSpring(row) { const el = $('.row-in', row); if (!row._x) row._x = new Spring(0, x => { el.style.transform = x ? `translate3d(${x}px,0,0)` : ''; paintSwipe(row, x); }); return row._x; }
+function paintSwipe(row, x) {
+  row.classList.toggle('sw', !!x);
+  if (!x) { row.dataset.act = ''; return; }
+  const W = row.offsetWidth, far = -Math.min(W * .56, 250), act = x > ACT ? 'done' : x < far ? 'trash' : x < -ACT ? 'when' : '';
+  if (R && R.row === row && act !== row.dataset.act && act) tick();
+  row.dataset.act = act; row.style.setProperty('--p', clamp(Math.abs(x) / ACT, 0, 1)); row.style.setProperty('--sx', Math.abs(x) + 'px'); row.dataset.side = x > 0 ? 'l' : 'r';
+}
+document.addEventListener('pointerdown', e => {
+  if (e.button || R || !e.isPrimary) return;
+  const fab = e.target.closest('.fab'); if (fab) return fabDown(e, fab);
+  const inn = e.target.closest('.row-in'); if (!inn || UI.sel) return;
+  const row = inn.parentNode; if (row.classList.contains('open') || row.classList.contains('ghost') || row.dataset.fixed) return;
+  R = { row, id: row.dataset.id, x0: e.clientX, y0: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', tr: new Track(), mode: null, base: row._x ? row._x.x : 0 };
+  R.tr.add(e.clientX, e.clientY); row.classList.add('press');
+  if (!e.target.closest('.chk,.quick')) R.lp = setTimeout(() => R && !R.mode && lift(), 360);
+});
+document.addEventListener('pointermove', e => {
+  if (F && e.pointerId === F.pid) return fabMove(e);
+  if (!R || e.pointerId !== R.pid) return;
+  const dx = e.clientX - R.x0, dy = e.clientY - R.y0; R.tr.add(e.clientX, e.clientY); R.cx = e.clientX; R.cy = e.clientY;
+  if (!R.mode) {
+    if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      clearTimeout(R.lp); R.mode = 'swipe'; G.busy = 1; R.x0 += Math.sign(dx) * 9; R.row.classList.remove('press');
+      try { R.row.setPointerCapture(R.pid); } catch (_) { }
+    } else if (Math.abs(dy) > 9) { if (R.mouse) lift(); else return endRow(true); }
+    else return;
+  }
+  if (R.mode === 'swipe') {
+    let x = R.base + e.clientX - R.x0; if (x > ACT * 1.4) x = ACT * 1.4 + rubber(x - ACT * 1.4, 220);
+    rowSpring(R.row).set(x);
+  } else if (R.mode === 'drag') dragMove();
+});
+const rowUp = cancel => e => { if (F && e.pointerId === F.pid) return fabUp(cancel); if (R && e.pointerId === R.pid) endRow(cancel); };
+document.addEventListener('pointerup', rowUp(false)); document.addEventListener('pointercancel', rowUp(true));
+// mientras se arrastra, el dedo manda: la página no se desplaza
+document.addEventListener('touchmove', e => { if ((R && (R.mode === 'drag' || R.mode === 'swipe')) || F) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => { const row = e.target.closest('.row:not(.open)'); if (!row || UI.sel) return; e.preventDefault(); if (e.pointerType === 'mouse' || !('pointerType' in e)) { if (R) endRow(true); openRowMenu(row.dataset.id, row); } });
+
+function endRow(cancel) {
+  const r = R; if (!r) return; R = null; clearTimeout(r.lp); r.row.classList.remove('press');
+  if (r.mode === 'swipe') {
+    hush(); const s = rowSpring(r.row), [vx] = r.tr.v, end = s.x + project(vx, .985), W = r.row.offsetWidth;
+    const act = cancel ? '' : r.row.dataset.act || (Math.abs(s.x) > 34 && end > ACT * 1.3 ? 'done' : Math.abs(s.x) > 34 && end < -ACT * 1.3 ? 'when' : '');
+    release();
+    if (act === 'trash') { s.to(-W - 20, { v: vx, r: .3, done: () => { trashTasks([r.id]); s.set(0); } }); return; }
+    s.to(0, { v: vx, d: act ? .82 : 1, r: .36 });
+    if (act === 'done') toggleDone(r.id);
+    if (act === 'when') pickWhen([r.id]);
+  } else if (r.mode === 'drag') { hush(); drop(r, cancel); }
+}
+
+/* ───────── Levantar y reordenar ───────── */
+function layout(list, sc) { // posiciones en el contenido, inmunes al scroll
+  const off = sc.scrollTop - sc.getBoundingClientRect().top;
+  return $$('.g-head,.row', list).filter(n => n.offsetParent && !n.closest('[inert]')).map(n => { const b = n.getBoundingClientRect(); return { n, top: b.top + off, h: b.height, head: n.classList.contains('g-head') }; });
+}
+function lift() {
+  const r = R, row = r.row, list = row.closest('.list'), sc = row.closest('.scroll'); clearTimeout(r.lp);
+  tick(); r.mode = 'drag'; G.busy = 1; r.moved = false; r.list = list; r.sc = sc; r.can = list && list.dataset.drop;
+  r.items = layout(list, sc); r.i = r.items.findIndex(i => i.n === row); r.to = r.i;
+  const me = r.items[r.i]; r.h = me.h; r.top = me.top; r.y0 = r.cy = r.cy ?? r.y0; r.cx = r.cx ?? r.x0; r.lx = r.cx; r.sc0 = sc.scrollTop;
+  try { row.setPointerCapture(r.pid); } catch (_) { }
+  row.classList.remove('press'); row.classList.add('lift'); document.body.classList.add('dragging');
+  r.x = 0; r.y = 0; r.o = new Spring(0, () => paintDrag(r), { r: .3 }); r.s = new Spring(1, () => paintDrag(r), { d: .7, r: .3 }).to(1.03);
+  loopScroll(r);
+}
+const paintDrag = r => { r.row.style.transform = `translate3d(${r.x}px,${r.y + r.o.x}px,0) scale(${r.s.x})`; };
+function dragMove() {
+  const r = R, dy = r.cy - r.y0, dx = r.cx - r.lx;
+  if (Math.hypot(dx, dy) > 6) r.moved = true; if (!r.moved) return;
+  r.x = r.can ? rubber(dx, 160, .4) : dx; r.y = dy + r.sc.scrollTop - r.sc0; if (r.day) r.x = dx;
+  hoverDay(r); if (r.can) { r.to = r.day ? r.i : slotAt(r); shift(r); }
+  paintDrag(r);
+}
+function hoverDay(r) {
+  const el = document.elementsFromPoint(r.cx, r.cy).find(n => n.classList && n.classList.contains('day'));
+  if (el !== r.day) { r.day && r.day.classList.remove('over'); r.day = el; el && (el.classList.add('over'), tick()); r.row && r.row.classList.toggle('mini', !!el); r.s && (r.s.to(el ? .6 : 1.03), r.o.to(el ? 50 : 0)); }
+}
+function slotAt(r) {
+  const top = r.top + r.y, bot = top + r.h; let to = r.i;
+  r.items.forEach((it, j) => { const mid = it.top + it.h / 2; if (j > r.i && bot > mid) to = Math.max(to, j); if (j < r.i && top < mid) to = Math.min(to, j); });
+  return Math.max(to, r.items[0].head ? 1 : 0);
+}
+function shift(r) {
+  if (r.last === r.to) return; if (r.last != null) tick(); r.last = r.to;
+  r.items.forEach((it, j) => { if (j === r.i) return; const s = j > r.i && j <= r.to ? -r.h : j < r.i && j >= r.to ? r.h : 0; it.n.style.transition = 'transform .32s var(--ease)'; it.n.style.transform = s ? `translate3d(0,${s}px,0)` : ''; });
+}
+function loopScroll(r) {
+  if (R !== r && F !== r) return;
+  const b = r.sc.getBoundingClientRect(), y = r.cy, T = b.top + 90, B = b.bottom - 150;
+  const v = y < T ? -(T - y) / 9 : y > B ? (y - B) / 9 : 0;
+  if (v && r.moved && !r.day) { const p = r.sc.scrollTop; r.sc.scrollTop += clamp(v, -14, 14); if (r.sc.scrollTop !== p) F === r ? fabPaint() : dragMove(); }
+  requestAnimationFrame(() => loopScroll(r));
+}
+function clean(items) { items.forEach(({ n }) => { n.style.transition = n.style.transform = ''; }); }
+function drop(r, cancel) {
+  const row = r.row, day = r.day && r.day.dataset.day; r.day && r.day.classList.remove('over');
+  const fin = () => { row.classList.remove('lift', 'mini'); document.body.classList.remove('dragging'); row.style.transform = ''; clean(r.items); release(); };
+  if (!cancel && day) { // sobre un día: se encoge hacia él
+    const o = row.animate({ opacity: [.9, 0], transform: [row.style.transform, row.style.transform + ' scale(.3)'] }, { duration: 160, easing: 'ease-in', fill: 'forwards' });
+    o.onfinish = () => { fin(); dayPop(day); setWhen([r.id], { when: day }); setTimeout(() => o.cancel(), 0); }; return;
+  }
+  const to = cancel || !r.can ? r.i : r.to, it = r.items[to];
+  const Y = to === r.i ? 0 : to > r.i ? it.top + it.h - r.h - r.top : it.top - r.top;
+  const [vx, vy] = r.tr.v, sy = new Spring(r.y, v => { r.y = v; paintDrag(r); }, { d: .86, r: .32 }), sx = new Spring(r.x, v => { r.x = v; paintDrag(r); }, { r: .3 });
+  r.s.to(1, { d: 1 }); r.o.to(0); sx.to(0, { v: r.moved ? vx * .4 : 0 });
+  if (!r.moved && !cancel) openRowMenu(r.id, row);
+  sy.to(Y, { v: r.moved ? clamp(vy, -1500, 1500) : 0, done: () => {
+    r.s.set(1); r.o.set(0); fin(); if (to === r.i) return;
+    const o = r.items.slice(); o.splice(to, 0, o.splice(r.i, 1)[0]); reorder(r.id, r.list, neighbours(o, to));
+  } });
+}
+function neighbours(o, i) { // vecinas dentro del mismo grupo y cabecera que manda
+  let h = i; while (h >= 0 && !o[h].head) h--;
+  const row = k => o[k] && !o[k].head ? o[k].n.dataset.id : null;
+  return { group: h >= 0 ? o[h].n.dataset.group : null, prev: row(i - 1), next: row(i + 1) };
+}
+function reorder(id, list, { group, prev, next }) {
+  const k = list.dataset.drop, f = k === 'day' ? 'dord' : 'ord', a = S.tasks[prev], b = S.tasks[next], p = { [f]: between(a, b, f) };
+  if (k === 'day' && group != null) { p.slot = group; const t = S.tasks[id]; if (t.time && slotOf(t.time) !== group) p.time = null; if (t.when && t.when < today()) p.when = today(); }
+  if (k === 'project') p.heading = group || null;
+  tx(null, put => put('tasks', id, p), { anim: false });
+}
+const dayPop = d => { const n = $(`.day[data-day="${d}"] b`); n && anim(n, { transform: ['scale(1.5)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 1000 }); };
+
+/* ───────── Botón + que se puede soltar en la lista ───────── */
+let F = null;
+function fabDown(e, el) {
+  if (!el._s) { el._p = [0, 0, 1]; const dr = i => v => { el._p[i] = v; el.style.transform = `translate3d(${el._p[0]}px,${el._p[1]}px,0) scale(${el._p[2]})`; }; el._s = [new Spring(0, dr(0), { d: .78, r: .42 }), new Spring(0, dr(1), { d: .78, r: .42 }), new Spring(1, dr(2), { d: .7, r: .3 })]; }
+  F = { el, pid: e.pointerId, x0: e.clientX - el._p[0], y0: e.clientY - el._p[1], cx: e.clientX, cy: e.clientY, tr: new Track(), moved: false };
+  F.tr.add(e.clientX, e.clientY); el._s[2].to(.92); try { el.setPointerCapture(e.pointerId); } catch (_) { }
+}
+function fabMove(e) {
+  F.cx = e.clientX; F.cy = e.clientY; F.tr.add(e.clientX, e.clientY);
+  if (!F.moved) {
+    if (Math.hypot(e.clientX - F.x0, e.clientY - F.y0) < 10) return;
+    F.moved = true; G.busy = 1; F.el._s[2].to(1.06); document.body.classList.add('dragging'); F.el.classList.add('fly');
+    const pg = $$('.page:not([hidden])').pop(); F.sc = $('.scroll', pg); F.list = $$('.list[data-drop]', pg)[0];
+    if (F.list) { F.items = layout(F.list, F.sc); F.h = 46; F.mark = document.createElement('div'); F.mark.className = 'mark'; F.mark.textContent = 'Nueva tarea'; F.list.append(F.mark); }
+    if (F.sc) loopScroll(F);
+  }
+  F.el._s[0].set(e.clientX - F.x0); F.el._s[1].set(e.clientY - F.y0); fabPaint();
+}
+function fabPaint() {
+  hoverDay(F); if (!F.list) return;
+  const off = F.sc.scrollTop - F.sc.getBoundingClientRect().top, y = F.cy + off, lb = F.list.getBoundingClientRect();
+  let to = F.items.findIndex(i => y < i.top + i.h / 2); if (to < 0) to = F.items.length;
+  if (F.items[0] && F.items[0].head) to = Math.max(1, to);
+  if (F.day || F.cy < lb.top - 30 || F.cy > lb.bottom + 70) to = -1;
+  if (to === F.to) return; if (F.to != null) tick(); F.to = to;
+  F.items.forEach((it, j) => { it.n.style.transition = 'transform .32s var(--ease)'; it.n.style.transform = to >= 0 && j >= to ? `translate3d(0,${F.h}px,0)` : ''; });
+  F.mark.classList.toggle('on', to >= 0); F.list.style.paddingBottom = to >= 0 ? F.h + 'px' : '';
+  if (to >= 0) { const base = F.items[to] ? F.items[to].top : F.items.length ? F.items[to - 1].top + F.items[to - 1].h : lb.top + off; F.mark.style.transform = `translate3d(0,${base - (lb.top + off)}px,0)`; }
+}
+function fabUp(cancel) {
+  const f = F; F = null; const el = f.el, [vx, vy] = f.moved ? f.tr.v : [0, 0];
+  el._s[2].to(1); if (!f.moved) return; // el toque simple llega como click: así el teclado de iOS se abre y conserva el foco
+  hush(); el.classList.remove('fly'); document.body.classList.remove('dragging'); f.day && f.day.classList.remove('over');
+  el._s[0].to(0, { v: vx }); el._s[1].to(0, { v: vy });
+  let preset = null;
+  if (!cancel && f.day) preset = { when: f.day.dataset.day };
+  else if (!cancel && f.list && f.to >= 0) {
+    const o = f.items.slice(); o.splice(f.to, 0, { n: { dataset: {} } }); const nb = neighbours(o, f.to), k = f.list.dataset.drop, fld = k === 'day' ? 'dord' : 'ord';
+    preset = { [fld]: between(S.tasks[nb.prev], S.tasks[nb.next], fld) }; if (k === 'day') preset.slot = nb.group || ''; if (k === 'project') preset.heading = nb.group || null;
+  }
+  if (f.items) clean(f.items); if (f.mark) { f.mark.remove(); f.list.style.paddingBottom = ''; } release();
+  if (preset) openQuick(preset);
+}
+
+/* ───────── Páginas apiladas: entrar y volver arrastrando ───────── */
+function pageSpring(pg) {
+  if (!pg._x) pg._x = new Spring(1, p => { // 1 = fuera por la derecha · 0 = en su sitio
+    pg.style.transform = p ? `translate3d(${p * 100}%,0,0)` : ''; const u = under(pg);
+    if (u) { u.style.transform = p < 1 ? `translate3d(${(p - 1) * 24}%,0,0)` : ''; u.style.filter = p < 1 ? `brightness(${1 - (1 - p) * .06})` : ''; }
+  }, { r: .4 });
+  return pg._x;
+}
+const under = pg => { let u = pg.previousElementSibling; while (u && (u.hidden || !u.classList.contains('page'))) u = u.previousElementSibling; return u; };
+const settle = pg => { const u = under(pg); if (u) u.style.transform = u.style.filter = ''; };
+const pushIn = pg => { if (pg._in) return; pg._in = 1; pageSpring(pg).set(1).to(0, { done: () => settle(pg) }); };
+function popOut(pg, v = 0) { if (pg._out) return; pg._out = 1; pg.style.pointerEvents = 'none'; pageSpring(pg).to(1, { v, r: .36, done: () => { settle(pg); UI.stack.pop(); commit({ anim: false }); } }); }
+let P = null;
+document.addEventListener('touchstart', e => {
+  const pg = e.target.closest && e.target.closest('.page.push'); if (!pg || e.touches.length > 1 || R && R.mode) { P = null; return; }
+  const t = e.touches[0], edge = t.clientX - pg.getBoundingClientRect().left < 26;
+  if (!edge && e.target.closest('.row,.hs,input,textarea,.seg')) { P = null; return; }
+  P = { pg, x0: t.clientX, y0: t.clientY, tr: new Track(), on: false, edge }; P.tr.add(t.clientX, t.clientY);
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!P) return; const t = e.touches[0], dx = t.clientX - P.x0, dy = t.clientY - P.y0; P.tr.add(t.clientX, t.clientY);
+  if (!P.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) || dx < -8) { P = null; return; } if (dx < 10) return; P.on = true; P.x0 += 10; P.b = pageSpring(P.pg).x; if (R) { endRow(true); } G.busy = 1; }
+  e.preventDefault(); pageSpring(P.pg).set(clamp(P.b + (t.clientX - P.x0) / P.pg.offsetWidth, 0, 1));
+}, { passive: false });
+const edgeEnd = () => { const p = P; P = null; if (!p || !p.on) return; hush(); release(); const W = p.pg.offsetWidth, s = pageSpring(p.pg), v = p.tr.v[0] / W; if (s.x + project(v) > .5) popOut(p.pg, v); else s.to(0, { v, done: () => settle(p.pg) }); };
+document.addEventListener('touchend', edgeEnd); document.addEventListener('touchcancel', edgeEnd);
+
+/* ───────── Tirar hacia abajo para buscar ───────── */
+function pullSearch(sc) {
+  if (!sc || sc._pull) return; sc._pull = 1; const inn = $('.wrap', sc), tip = $('.pull', sc.parentNode); let g = null;
+  const s = new Spring(0, y => { inn.style.transform = y ? `translate3d(0,${y}px,0)` : ''; tip.style.opacity = clamp((y - 14) / 40, 0, 1); tip.style.transform = `translate3d(-50%,${y * .55}px,0) scale(${.7 + .3 * clamp(y / 68, 0, 1)})`; tip.classList.toggle('on', y > 68); });
+  sc.addEventListener('touchstart', e => { g = sc.scrollTop <= 0 && !UI.open && !UI.sel && e.touches.length === 1 && !e.target.closest('textarea,input') ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null; }, { passive: true });
+  sc.addEventListener('touchmove', e => {
+    if (!g || R && R.mode || F) return; const dy = e.touches[0].clientY - g.y, dx = e.touches[0].clientX - g.x;
+    if (!g.on) { if (dy <= 0 || Math.abs(dx) > dy) { if (Math.abs(dx) + Math.abs(dy) > 3) g = null; return; } g.on = 1; if (R) endRow(true); }
+    e.preventDefault(); const was = s.x > 68; s.set(dy > 0 ? rubber(dy, 320) : 0); if (!was && s.x > 68) tick();
+  }, { passive: false });
+  const end = () => { if (!g || !g.on) { g = null; return; } g = null; const go = s.x > 68; s.to(0, { r: .4 }); hush(); if (go) openSearch(); };
+  sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', () => { g = null; s.to(0); });
+}
+
+/* ───────── Hojas inferiores ───────── */
+function sheetIn(el, scrim, close) {
+  const H = () => el.offsetHeight + 40;
+  const s = el._y = new Spring(H(), y => { el.style.transform = `translate3d(0,${y}px,0)`; scrim.style.opacity = clamp(1 - y / H(), 0, 1); }, { d: 1, r: .38 });
+  s.set(H()).to(0); let g = null;
+  const start = (x, y, tgt) => { const b = tgt.closest('.sheet-body'); if (tgt.closest('.hs,input,textarea,select')) return; if (b && b.contains(tgt) && b.scrollTop > 0) return; g = { x, y, tr: new Track(), base: s.x }; g.tr.add(x, y); };
+  const move = (x, y, e) => {
+    if (!g) return; const dy = y - g.y; g.tr.add(x, y);
+    if (!g.on) { if (Math.abs(x - g.x) > 10 && Math.abs(x - g.x) > Math.abs(dy)) { g = null; return; } if (Math.abs(dy) < 7) return; const b = $('.sheet-body', el); if (dy < 0 && b && b.scrollHeight > b.clientHeight + 1) { g = null; return; } g.on = 1; g.y = y; return; }
+    if (e.cancelable) e.preventDefault(); const p = g.base + y - g.y; s.set(p < 0 ? rubber(p, 300, .3) : p);
+  };
+  const end = () => { const o = g; g = null; if (!o || !o.on) return; hush(); const v = o.tr.v[1]; if (s.x + project(v) > H() * .45) close(v); else s.to(0, { v, d: .85 }); };
+  el.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
+  el.addEventListener('touchmove', e => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
+  el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+  const head = $('.sheet-head', el);
+  head.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.target.closest('button')) return; head.setPointerCapture(e.pointerId); start(e.clientX, e.clientY, head); });
+  head.addEventListener('pointermove', e => e.pointerType === 'mouse' && move(e.clientX, e.clientY, e)); head.addEventListener('pointerup', e => e.pointerType === 'mouse' && end());
+}
+function sheetOut(el, v, done) { if (el._out) return; el._out = 1; el.style.pointerEvents = 'none'; el._y.to(el.offsetHeight + 40, { v: v || 0, d: 1, r: .32, done }); }

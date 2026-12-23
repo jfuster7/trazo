@@ -1,0 +1,237 @@
+// Trazo · hojas, menús, captura rápida y arranque
+'use strict';
+
+/* ───────── Aviso con deshacer ───────── */
+let tToast = 0;
+function toast(text, undo) { clearTimeout(tToast); UI.toast = { text, undo, id: uid() }; tToast = setTimeout(() => { UI.toast = null; whenIdle(() => commit({ anim: false })); }, undo ? 5000 : 3200); whenIdle(() => commit({ anim: false })); }
+const Toast = () => UI.toast ? html`<div class="toast" role="status" key=${UI.toast.id}><span>${UI.toast.text}</span>${UI.toast.undo ? html`<button onClick=${() => { const u = UI.toast.undo; clearTimeout(tToast); UI.toast = null; tick(); u(); }}>Deshacer</button>` : ''}</div>` : null;
+
+/* ───────── Hoja ───────── */
+function openSheet(s) { const a = document.activeElement; a && a !== document.body && a.blur(); clearTimeout(tToast); UI.toast = null; s.id = uid(); UI.sheets.push(s); commit({ anim: false }); return s; }
+function closeSheet(s, v = 0) { if (s.out) return; s.out = 1; sheetOut(s.el, v, () => { UI.sheets = UI.sheets.filter(x => x !== s); commit({ anim: false }); }); s.onClose && s.onClose(); }
+function Sheet({ s }) {
+  const el = useRef(), sc = useRef();
+  useLayoutEffect(() => { s.el = el.current; sheetIn(el.current, sc.current, v => closeSheet(s, v)); }, []);
+  return html`<div class="layer"><div class="scrim" ref=${sc} onClick=${() => closeSheet(s)}></div><div class=${'sheet' + (s.tall ? ' tall' : '')} role="dialog" aria-modal="true" aria-label=${s.title} ref=${el}><div class="sheet-head"><i class="grab"></i><div>${s.left ? html`<button class="tb" onClick=${() => s.left[1](() => closeSheet(s))}>${s.left[0]}</button>` : html`<s></s>`}<h2>${s.title}</h2><button class="tb b" onClick=${() => closeSheet(s)}>Listo</button></div></div><div class="sheet-body"><${s.body} s=${s} close=${() => closeSheet(s)} /></div></div></div>`;
+}
+const actions = (title, items, text) => openSheet({ title, body: ({ close }) => html`${text ? html`<p class="note">${text}</p>` : ''}<div class="opts">${items.map(i => html`<button class=${'li' + (i.danger ? ' danger' : '')} onClick=${() => { close(); i.fn(); }}>${i.emo ? html`<span class="emo">${em1(i.emo)}</span>` : i.icon ? html`<${Ic} n=${i.icon} s=${21} w=${1.6} />` : ''}<span class="grow">${i.label}</span>${i.on ? html`<${Ic} n="check" s=${20} w=${2.2} />` : ''}</button>`)}</div>` });
+
+/* ───────── Calendario mensual ───────── */
+function Cal({ value, onPick }) {
+  const T = today(), m0 = T.slice(0, 8) + '01', N = 18, ref = useRef(), at = value && value >= m0 ? clamp((+value.slice(0, 4) - +m0.slice(0, 4)) * 12 + +value.slice(5, 7) - +m0.slice(5, 7), 0, N - 1) : 0, [i, setI] = useState(at);
+  const cnt = useMemo(() => { const c = {}; openTasks().forEach(t => { const d = t.when || t.due; if (d) c[d] = 1; }); return c; }, []);
+  const to = (n, b = 'smooth') => { const e = ref.current; e.scrollTo({ left: n * e.offsetWidth, behavior: RM.matches ? 'instant' : b }); };
+  useLayoutEffect(() => to(at, 'instant'), []); const seen = useRef(value);
+  useEffect(() => { if (value !== seen.current) { seen.current = value; if (at !== i) to(at); } }, [value]);
+  const m = addMonths(m0, i), M = useMemo(() => Array.from({ length: N }, (_, k) => { const f = addMonths(m0, k), a = weekStart(f), n = new Date(+f.slice(0, 4), +f.slice(5, 7), 0).getDate(), pre = diffDays(f, a); return { f, pre, n }; }), [S.settings.weekStart]);
+  return html`<div class="cal"><div class="cal-h"><b>${cap(MO[+m.slice(5, 7) - 1])} <span>${m.slice(0, 4)}</span></b><button aria-label="Mes anterior" disabled=${!i} onClick=${() => to(i - 1)}><${Ic} n="chevron-left" /></button><button aria-label="Mes siguiente" disabled=${i === N - 1} onClick=${() => to(i + 1)}><${Ic} n="chevron-right" /></button></div>
+    <div class="cal-w">${weekdayOrder().map(d => html`<span>${WDs[d]}</span>`)}</div>
+    <div class="cal-s hs" ref=${ref} onScroll=${e => { const n = Math.round(e.target.scrollLeft / e.target.offsetWidth); if (n !== i) setI(n); }}>${M.map(({ f, pre, n }, k) => html`<div class="cal-m" key=${f} inert=${k !== i ? true : null}>${Math.abs(k - i) < 2 || k === at ? Array.from({ length: n }, (_, x) => { const d = f.slice(0, 8) + pad(x + 1); return html`<button key=${d} style=${x ? null : `grid-column-start:${pre + 1}`} class=${(d === value ? 'on' : '') + (d === T ? ' t' : '')} disabled=${d < T} aria-label=${relDay(d, true)} aria-pressed=${d === value} onClick=${() => { tick(); onPick(d); }}>${x + 1}<i class=${cnt[d] ? 'dot' : ''}></i></button>`; }) : ''}</div>`)}</div></div>`;
+}
+
+/* ───────── Programar ───────── */
+function whenSheet(init, done, title = 'Programar') {
+  const v = { when: init.when || null, some: !!init.some, slot: init.slot || '', time: init.time || null, repeat: init.repeat || null }, was = JSON.stringify(v);
+  const s = openSheet({ title, v, body: WhenBody, left: v.when || v.some ? ['Quitar', c => { Object.assign(v, { when: null, some: false, slot: '', time: null, repeat: null }); c(); }] : null, onClose: () => { if (JSON.stringify(v) !== was) done({ ...v }); } });
+  return s;
+}
+function pickWhen(ids) { const t = S.tasks[ids[0]]; if (t) whenSheet(ids.length > 1 ? {} : t, v => { if (UI.sel) UI.sel = null; setWhen(ids, v); }, ids.length > 1 ? plural(ids.length, 'tarea', 'tareas') : 'Programar'); }
+function WhenBody({ s, close }) {
+  const [, re] = useState(0), v = s.v, T = today(), set = (p, c) => { Object.assign(v, p); re(x => x + 1); c && setTimeout(close, 130); };
+  const mon = nextWd(1), quick = [['sun', 'Hoy', T], ['sunrise', 'Mañana', addDays(T, 1)], ['calendar-days', diffDays(mon, T) < 2 ? 'En 7 días' : 'Lunes', diffDays(mon, T) < 2 ? addDays(T, 7) : mon], ['archive', 'Algún día', null]];
+  const r = v.repeat, wd = D(v.when || T).getDay(), dom = D(v.when || T).getDate(), [open, setOpen] = useState(!!r), [own, setOwn] = useState(false);
+  const base = [['No', null], ['Cada día', { every: 1, unit: 'day' }], ['Laborables', { every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }], ['Cada ' + WD[wd], { every: 1, unit: 'week', days: [wd] }], ['Cada mes', { every: 1, unit: 'month', dom }], ['Cada año', { every: 1, unit: 'year' }]];
+  const same = x => JSON.stringify({ ...x, after: undefined }) === JSON.stringify({ ...r, after: undefined }), std = !r || base.some(b => b[1] && same(b[1]));
+  const setR = x => set({ repeat: x && r && r.after ? { ...x, after: true } : x, ...(x && !v.when ? { when: x.days && !x.days.includes(D(T).getDay()) ? nextDate(x, T) : T, some: false } : {}) });
+  const custom = own || !std, U = [['day', 'días'], ['week', 'semanas'], ['month', 'meses'], ['year', 'años']];
+  return html`<div class="quicks">${quick.map(([i, l, d]) => html`<button key=${l} class=${(d ? v.when === d : v.some) ? 'on' : ''} onClick=${() => { tick(); set(d ? { when: d, some: false } : { when: null, some: true, time: null, slot: '', repeat: null }, true); }}><${Ic} n=${i} s=${21} w=${1.7} />${l}</button>`)}</div>
+    <${Cal} value=${v.when} onPick=${d => set({ when: d, some: false })} />
+    <${Seg} cls="fill" label="Momento del día" value=${v.slot || 'x'} onPick=${k => { k = k === 'x' ? '' : k; if (k === v.slot) return; set({ slot: k, when: v.when || (v.some ? T : T), some: false, ...(v.time && slotOf(v.time) !== k ? { time: null } : {}) }); }} items=${SLOTS.map(x => ({ id: x.id || 'x', label: x.id ? x.short : 'Día', icon: x.icon, s: 15 }))} />
+    <div class="opts"><label class="li" for="w-time"><${Ic} n="clock" s=${21} w=${1.6} /><span class="grow">Hora</span>${v.time ? html`<button class="clr" aria-label="Quitar hora" onClick=${e => { e.preventDefault(); set({ time: null }); }}><${Ic} n="x" s=${15} w=${2.2} /></button>` : ''}<small>${v.time || 'Añadir'}</small><input id="w-time" type="time" aria-label="Hora" onClick=${e => { try { e.target.showPicker(); } catch (_) { } }} value=${v.time || ''} onInput=${e => { const t = e.target.value; if (t) set({ time: t, slot: slotOf(t), when: v.when || T, some: false }); }} /></label>
+      <button class="li" aria-expanded=${open} onClick=${() => setOpen(!open)}><${Ic} n="repeat" s=${21} w=${1.6} /><span class="grow">Repetir</span><small>${r ? repLabel(r) : 'No'}</small><${Ic} n="chevron-down" s=${18} c=${open ? 'flip' : ''} /></button>
+      ${open ? html`<div class="rep"><div class="chips">${base.map(([l, x]) => html`<button key=${l} class=${'chip' + (!custom && (x ? r && same(x) : !r) ? ' on' : '')} onClick=${() => { setOwn(false); setR(x); }}>${l}</button>`)}<button class=${'chip' + (custom ? ' on' : '')} onClick=${() => { setOwn(true); if (!r) setR({ every: 2, unit: 'week', days: [wd] }); }}>Otra…</button></div>
+        ${custom && r ? html`<div class="stp"><span>Cada</span><button aria-label="Menos" onClick=${() => setR({ ...r, every: Math.max(1, r.every - 1) })}>−</button><b>${r.every}</b><button aria-label="Más" onClick=${() => setR({ ...r, every: Math.min(99, r.every + 1) })}>+</button></div><${Seg} cls="fill nt" label="Unidad" value=${r.unit} onPick=${u => u !== r.unit && setR({ every: r.every, unit: u, ...(u === 'week' ? { days: [wd] } : {}), ...(u === 'month' ? { dom } : {}) })} items=${U.map(([id, label]) => ({ id, label, svg: ' ' }))} />
+          ${r.unit === 'week' ? html`<div class="wds">${weekdayOrder().map(d => html`<button key=${d} aria-pressed=${(r.days || []).includes(d)} class=${(r.days || []).includes(d) ? 'on' : ''} aria-label=${WD[d]} onClick=${() => { const L = (r.days || []).includes(d) ? r.days.filter(x => x !== d) : [...(r.days || []), d]; if (L.length) setR({ ...r, days: L }); }}>${WDs[d][0]}</button>`)}</div>` : ''}` : ''}
+        ${r ? html`<div class="li pl"><span class="grow">Contar desde que la completo</span><${Switch} on=${r.after} label="Contar desde que la completo" onFlip=${x => set({ repeat: { ...r, after: x || undefined } })} /></div>` : ''}</div>` : ''}</div>`;
+}
+function pickDue(val, done) {
+  const v = { d: val || null }; openSheet({ title: 'Fecha límite', left: val ? ['Quitar', c => { v.d = null; c(); }] : null, onClose: () => { if (v.d !== (val || null)) done(v.d); }, body: ({ close }) => { const [, re] = useState(0), T = today(), q = [['Hoy', T], ['Mañana', addDays(T, 1)], ['Viernes', nextWd(5)], ['Fin de mes', addDays(addMonths(T, 1, 1), -1)]]; return html`<div class="chips ctr">${q.map(([l, d]) => html`<button class=${'chip' + (v.d === d ? ' on' : '')} onClick=${() => { v.d = d; re(x => x + 1); setTimeout(close, 130); }}>${l}</button>`)}</div><${Cal} value=${v.d} onPick=${d => { v.d = d; re(x => x + 1); }} />`; } });
+}
+
+/* ───────── Mover, etiquetas, emoji ───────── */
+function moveSheet(cur, done) {
+  const is = (p, a, hd) => (cur.project || null) === p && (cur.area || null) === a && (cur.heading || null) === hd;
+  openSheet({ title: 'Mover a', body: ({ close }) => { const pick = v => { tick(); close(); done(v); }, ps = openProjects(), P = p => html`<button class="li" key=${p.id} onClick=${() => pick({ project: p.id })}><span class="emo">${em1(p.emoji)}</span><span class="grow">${p.title}</span>${is(p.id, null, null) ? html`<${Ic} n="check" w=${2.2} />` : ''}</button>${(p.headings || []).map(x => html`<button class="li sub" key=${x.id} onClick=${() => pick({ project: p.id, heading: x.id })}><span class="grow">${x.title}</span>${is(p.id, null, x.id) ? html`<${Ic} n="check" w=${2.2} />` : ''}</button>`)}`;
+    return html`<div class="opts"><button class="li" onClick=${() => pick({})}><${Ic} n="inbox" s=${21} w=${1.6} /><span class="grow">Entrada</span></button>${ps.filter(p => !S.areas[p.area]).map(P)}</div>${areas().map(a => html`<div class="opts" key=${a.id}><button class="li hd" onClick=${() => pick({ area: a.id })}><span class="emo">${em1(a.emoji)}</span><span class="grow">${a.title}</span>${is(null, a.id, null) ? html`<${Ic} n="check" w=${2.2} />` : html`<small>Área</small>`}</button>${ps.filter(p => p.area === a.id).map(P)}</div>`)}<button class="dash" onClick=${() => { close(); editProject(null, {}, id => done({ project: id })); }}><${Ic} n="folder-plus" s=${18} />Nuevo proyecto</button>`; } });
+}
+function pickMove(ids) { moveSheet(ids.length > 1 ? {} : S.tasks[ids[0]], v => { if (UI.sel) UI.sel = null; moveTasks(ids, v); }); }
+function pickTags(cur, done) {
+  const v = { t: [...(cur || [])] }, was = v.t.join(); openSheet({ title: 'Etiquetas', onClose: () => v.t.join() !== was && done(v.t), body: () => { const [, re] = useState(0), L = [...new Set([...Q.tags().map(x => x[0]), ...v.t])]; const add = e => { const n = e.target.value.trim().replace(/^#/, '').replace(/\s+/g, '-'); if (n) { if (!v.t.includes(n)) v.t.push(n); e.target.value = ''; re(x => x + 1); } };
+    return html`<label class="find in"><${Ic} n="tag" s=${17} w=${2} /><input id="n-tag" placeholder="Nueva etiqueta" autocomplete="off" autocapitalize="none" enterkeyhint="done" onKeyDown=${e => e.key === 'Enter' && add(e)} onBlur=${add} /></label><div class="chips ctr pad">${L.length ? L.map(t => html`<button key=${t} class=${'chip' + (v.t.includes(t) ? ' on' : '')} aria-pressed=${v.t.includes(t)} onClick=${() => { v.t = v.t.includes(t) ? v.t.filter(x => x !== t) : [...v.t, t]; tick(); re(x => x + 1); }}>#${t}</button>`) : html`<p class="note">Escribe la primera, por ejemplo «casa» o «recados».</p>`}</div>`; } });
+}
+const EMOJIS = '📁 💼 🏠 🏋️ 🏃 🧘 ✈️ 🧳 🚊 🏗️ 📐 📝 📞 ✉️ 🗣️ 📊 💳 🛒 🎁 🎄 🍳 ☕ 💧 🧹 🧺 ♻️ 🪴 🐕 🚗 🚲 🩺 💊 📖 🎓 🗨️ 📷 🎧 🎬 😴 📵 💻 📤 🔎 📓 🔑 ❤️ 🎉 💡 ⏰ 🎯 🔥 ⭐ 🌙 ☀️ 🧩 🛠️ 🗂️ 🖼️ 🌍 👋'.split(' ');
+let lastPick = 'ico'; // recuerda si la última vez se eligió icono o emoji
+const BAR = [[':nav-hoy', 'casa hoy inicio hogar'], [':nav-proyectos', 'proyectos panel columnas'], [':nav-ajustes', 'persona perfil yo']];
+const ICONS_ALL = [['De la barra', BAR], ...GLYPH_SETS.map(([g, L]) => [g, L.map(([n, k]) => [':' + n, k])])];
+const wordsOf = t => plain(t || '').split(/[^a-z0-9]+/).filter(w => w.length > 2);
+// puntúa lo escrito contra las palabras de cada icono; el singular y el plural valen igual
+function findIcons(text, loose) {
+  const W = wordsOf(text).map(w => w.length > 4 ? w.replace(/(es|s)$/, '') : w); if (!W.length) return [];
+  return ICONS_ALL.flatMap(x => x[1]).map(([id, k]) => { const K = plain(k).split(' '); let n = 0; for (const w of W) { const i = K.findIndex(x => loose ? x.startsWith(w) : x === w || x.startsWith(w) && w.length > 3 && x.length - w.length < 3); if (i >= 0) n += 10 - Math.min(i, 6) + (K[i] === w ? 4 : 0); else if (loose) return null; } return n ? [id, k, n] : null; }).filter(Boolean).sort((a, b) => b[2] - a[2]);
+}
+function pickEmoji(done, none = true, title = '', cur = '') {
+  openSheet({ title: 'Icono', tall: true, left: none ? ['Ninguno', c => { c(); done(''); }] : null, body: ({ close }) => {
+    const [tab, setTab] = useState(lastPick), [q, setQ] = useState(''), box = useRef(), pick = e => { tick(); close(); done(e); };
+    const near = useMemo(() => findIcons(title).slice(0, 12), []), hits = plain(q).trim().length > 1 ? findIcons(q, true) : null;
+    const grid = L => html`<div class="glyphs">${L.map(([id, k]) => html`<button key=${id} class=${id === cur ? 'on' : ''} aria-label=${k.split(' ')[0]} aria-pressed=${id === cur} onClick=${() => pick(id)}>${em1(id)}</button>`)}</div>`;
+    return html`<div class="pk" ref=${box}><${Seg} cls="fill nt" label="Tipo de icono" value=${tab} onPick=${x => { if (x === tab) return; lastPick = x; setTab(x); }} items=${[{ id: 'ico', label: 'Iconos', svg: ' ' }, { id: 'emo', label: 'Emojis', svg: ' ' }]} />
+      ${tab === 'ico' ? html`<label class="find in" key="fi"><${Ic} n="search" s=${17} w=${2} /><input id="q-ico" placeholder="Busca: tren, cena, foto…" autocomplete="off" autocapitalize="none" enterkeyhint="search" onInput=${e => setQ(e.target.value)} onKeyDown=${e => e.key === 'Enter' && e.target.blur()} /></label>
+        ${hits ? hits.length ? grid(hits) : html`<${Empty} big="Sin iconos para eso" small="Prueba con otra palabra o elige un emoji." />` : html`${near.length ? html`<h3>Sugeridos</h3>${grid(near)}` : ''}${ICONS_ALL.map(([g, L]) => html`<section key=${g}><h3>${g}</h3>${grid(L)}</section>`)}`}`
+      : html`<label class="find in" key="fe"><${Ic} n="smile" s=${18} w=${2} /><input id="n-emo" placeholder="Escribe uno con tu teclado" autocomplete="off" onInput=${e => { const m = e.target.value.trim().match(LEAD); if (m) { e.target.blur(); pick(m[1]); } }} /></label><div class="emos">${EMOJIS.map(e => html`<button key=${e} class=${e === cur ? 'on' : ''} aria-label=${e} onClick=${() => pick(e)}>${e}</button>`)}</div>`}</div>`;
+  } });
+}
+
+/* ───────── Menú contextual ───────── */
+function menu(at, items) { const b = at.getBoundingClientRect(); UI.menu = { b, items: items.filter(Boolean), id: uid() }; commit({ anim: false }); }
+const closeMenu = () => { UI.menu = null; commit({ anim: false }); };
+function Menu() {
+  const ref = useRef(), m = UI.menu;
+  useLayoutEffect(() => { const e = ref.current, W = innerWidth, H = innerHeight, w = e.offsetWidth, hh = e.offsetHeight, up = m.b.bottom + hh + 16 > H, x = clamp(m.b.width > 200 ? m.b.left + 28 : m.b.right - w, 12, W - w - 12), y = up ? Math.max(12, m.b.top - hh - 8) : m.b.bottom + 8; e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.transformOrigin = `${clamp((m.b.width > 200 ? m.b.left + 60 : m.b.left + m.b.width / 2) - x, 10, w - 10)}px ${up ? '100%' : '0'}`; anim(e, { opacity: [0, 1], transform: ['scale(.7)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 900 }); const f = $('button', e); f && f.focus({ preventScroll: true }); }, []);
+  return html`<div class="layer top"><div class="scrim clear" onPointerDown=${e => { e.preventDefault(); hush(); closeMenu(); }}></div><div class="menu" role="menu" ref=${ref}>${m.items.map(i => html`<button role="menuitem" class=${i.danger ? 'danger' : ''} onClick=${() => { UI.menu = null; commit({ anim: false }); i.fn(); }}>${i.label}<${Ic} n=${i.icon} s=${18} w=${1.8} /></button>`)}</div></div>`;
+}
+function openRowMenu(id, el) {
+  const t = S.tasks[id]; if (!t) return; const T = today(), isT = t.when && t.when <= T;
+  menu(el, [{ icon: 'calendar-days', label: 'Programar', fn: () => pickWhen([id]) }, isT ? { icon: 'sunrise', label: 'Pasar a mañana', fn: () => setWhen([id], { when: addDays(T, 1) }) } : { icon: 'sun', label: 'Pasar a hoy', fn: () => setWhen([id], { when: T }) }, { icon: 'folder', label: 'Mover', fn: () => pickMove([id]) }, { icon: 'copy', label: 'Duplicar', fn: () => { closeTask(false); duplicate(id); } }, { icon: 'square-check-big', label: 'Seleccionar', fn: () => startSel(id) }, { icon: 'trash-2', label: 'Eliminar', danger: 1, fn: () => { closeTask(false); trashTasks([id]); } }]);
+}
+function projectMenu(p, el) {
+  const up = (label, patch) => tx(label, put => put('projects', p.id, patch));
+  menu(el, [{ icon: 'pencil', label: 'Editar proyecto', fn: () => editProject(p) }, { icon: 'flag', label: 'Fecha límite', fn: () => pickDue(p.due, d => up(null, { due: d })) }, { icon: 'heading', label: 'Añadir sección', fn: () => addHeading(p.id) }, p.some ? { icon: 'layers', label: 'Activar', fn: () => up('Proyecto activo', { some: false }) } : { icon: 'archive', label: 'Dejar para algún día', fn: () => up('Aparcado para algún día', { some: true }) }, { icon: 'copy', label: 'Duplicar', fn: () => push('project', dupProject(p.id)) }, p.done ? { icon: 'rotate-ccw', label: 'Reabrir', fn: () => up('Proyecto reabierto', { done: null }) } : { icon: 'circle-check', label: 'Completar proyecto', fn: () => { up('Proyecto terminado', { done: Date.now() }); back(); } }, { icon: 'trash-2', label: 'Eliminar', danger: 1, fn: () => { up('Proyecto en la papelera', { trash: Date.now() }); back(); } }]);
+}
+function headingMenu(p, x, el) {
+  const hs = p.headings, i = hs.findIndex(q => q.id === x.id), mv = n => tx(null, put => { const L = hs.slice(); L.splice(i + n, 0, L.splice(i, 1)[0]); put('projects', p.id, { headings: L }); }, { anim: false });
+  menu(el, [{ icon: 'pencil', label: 'Renombrar', fn: () => { UI.edit = x.id; commit({ anim: false }); } }, i > 0 && { icon: 'arrow-up', label: 'Subir', fn: () => mv(-1) }, i < hs.length - 1 && { icon: 'chevron-down', label: 'Bajar', fn: () => mv(1) }, { icon: 'folder', label: 'Convertir en proyecto', fn: () => { const n = newProject({ title: x.title, area: p.area, color: p.color }); tx('Sección convertida en proyecto', put => { put('projects', n.id, n); Q.project(p.id).filter(t => t.heading === x.id).forEach(t => put('tasks', t.id, { project: n.id, heading: null })); put('projects', p.id, { headings: hs.filter(q => q !== x) }); }); } }, { icon: 'trash-2', label: 'Eliminar sección', danger: 1, fn: () => tx('Sección eliminada', put => { Q.project(p.id).filter(t => t.heading === x.id).forEach(t => put('tasks', t.id, { heading: null })); put('projects', p.id, { headings: hs.filter(q => q.id !== x.id) }); }) }]);
+}
+function areaMenu(a, el) { menu(el, [{ icon: 'pencil', label: 'Editar área', fn: () => editArea(a) }, { icon: 'folder-plus', label: 'Nuevo proyecto', fn: () => editProject(null, { area: a.id }) }, { icon: 'trash-2', label: 'Eliminar área', danger: 1, fn: () => { tx('Área eliminada', put => { all('projects').filter(p => p.area === a.id).forEach(p => put('projects', p.id, { area: null })); all('tasks').filter(t => t.area === a.id).forEach(t => put('tasks', t.id, { area: null })); put('areas', a.id, null); }, { anim: false }); back(); } }]); }
+function trashMenu(t, k) { const kids = k === 'projects' ? all('tasks').filter(x => x.project === t.id) : []; actions(t.title || 'Sin título', [{ icon: 'undo-2', label: 'Restaurar', fn: () => tx('Restaurada', put => put(k, t.id, { trash: null })) }, { icon: 'trash-2', label: 'Eliminar para siempre', danger: 1, fn: () => tx('Eliminada', put => { kids.forEach(x => put('tasks', x.id, null)); put(k, t.id, null); }) }]); }
+function emptyTrash() { const L = Q.trash(); actions('Vaciar la papelera', [{ icon: 'trash-2', label: `Eliminar ${plural(L.length, 'elemento', 'elementos')}`, danger: 1, fn: () => tx('Papelera vacía', put => L.forEach(t => { if (t.isProject) all('tasks').filter(x => x.project === t.id).forEach(x => put('tasks', x.id, null)); put(t.isProject ? 'projects' : 'tasks', t.id, null); })) }], 'Se borran para siempre. Tendrás unos segundos para deshacerlo.'); }
+
+/* ───────── Selección múltiple ───────── */
+function startSel(id) { closeTask(false); UI.sel = new Set(id ? [id] : []); commit({ anim: false }); }
+const endSel = () => { UI.sel = null; commit({ anim: false }); };
+function SelBar() {
+  const n = UI.sel.size, ids = [...UI.sel], B = (i, l, fn) => html`<button aria-label=${l} disabled=${!n} onClick=${fn}><${Ic} n=${i} s=${21} w=${1.8} /><small>${l}</small></button>`;
+  return html`<div class="selbar"><div class="sb-h"><button class="tb" onClick=${endSel}>Cancelar</button><b>${n ? plural(n, 'seleccionada', 'seleccionadas') : 'Toca las tareas'}</b><button class="tb" onClick=${() => { const L = [...new Set($$('.page:not([hidden])').pop().querySelectorAll('.row:not(.ghost)'))].map(r => r.dataset.id); UI.sel = n === L.length ? new Set() : new Set(L); commit({ anim: false }); }}>Todas</button></div><div class="sb-b">${B('check', 'Hecha', () => { UI.sel = null; tx(plural(n, 'completada', 'completadas'), put => ids.forEach(i => !S.tasks[i].repeat && put('tasks', i, { done: Date.now() }))); ids.filter(i => S.tasks[i].repeat).forEach(toggleDone); })}${B('calendar-days', 'Programar', () => pickWhen(ids))}${B('folder', 'Mover', () => pickMove(ids))}${B('tag', 'Etiquetar', () => pickTags([], v => { UI.sel = null; tx('Etiquetas añadidas', put => ids.forEach(i => put('tasks', i, { tags: [...new Set([...(S.tasks[i].tags || []), ...v])] }))); }))}${B('trash-2', 'Eliminar', () => { UI.sel = null; trashTasks(ids); })}</div></div>`;
+}
+
+/* ───────── Tarjeta superior: siempre por encima del teclado ───────── */
+let lastFocus = null;
+function openCard(c, focus) { closeTask(false); lastFocus = document.activeElement; c.id = uid(); UI.card = c; commit(); const i = $(focus); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) { } } }
+function closeCard() { const c = UI.card; if (!c || c.out) return; c.out = 1; const el = $('.tcard'), sc = $('.scrim.k'); document.activeElement && document.activeElement.blur(); const fin = () => { if (UI.card === c) { UI.card = null; commit({ anim: false }); } }; if (!el) return fin(); anim(sc, { opacity: [1, 0] }, { duration: 200, easing: 'ease-out', fill: 'forwards' }); anim(el, { opacity: [1, 0], transform: ['none', 'translateY(-14px) scale(.96)'] }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; }
+function TCard({ c }) {
+  // sólo se mueve el fondo: si se escalara la tarjeta entera, el cursor de iOS aparecería primero donde nace la animación
+  const el = useRef(), bg = useRef(), inn = useRef();
+  useLayoutEffect(() => {
+    const f = $('.fab'), b = f && f.getBoundingClientRect(), r = el.current.getBoundingClientRect();
+    bg.current.style.transformOrigin = b ? `${b.left + b.width / 2 - r.left}px ${b.top + b.height / 2 - r.top}px` : '50% 100%';
+    anim(bg.current, { opacity: [0, 1, 1], transform: ['scale(.35)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 1000 });
+    inn.current.animate({ opacity: [0, 0, 1] }, { duration: 260, easing: 'ease-out' });
+  }, []);
+  return html`<div class="layer top"><div class="scrim k" onPointerDown=${e => { e.preventDefault(); hush(); c.leave ? c.leave() : closeCard(); }}></div><div class="tcard" role="dialog" aria-modal="true" aria-label=${c.title} ref=${el}><i class="tbg" ref=${bg}></i><div class="tin" ref=${inn}><${c.body} c=${c} /></div></div></div>`;
+}
+
+function here() { // lo que se crea hereda el lugar donde estás
+  const p = UI.stack[UI.stack.length - 1]; if (p) return p.type === 'project' ? { project: p.id } : p.type === 'area' ? { area: p.id } : p.type === 'someday' ? { some: true } : p.type === 'upcoming' ? { when: addDays(today(), 1) } : {};
+  return UI.tab === 'hoy' && UI.seg !== 'loose' ? { when: UI.day < today() ? today() : UI.day } : {};
+}
+const openQuick = preset => openCard({ title: 'Nueva tarea', body: Quick, preset: { ...here(), ...preset } }, '#q-title');
+function fabTap(el) { if (UI.tab === 'proyectos' && !UI.stack.length) menu(el, [{ icon: 'circle-check', label: 'Nueva tarea', fn: () => openQuick({}) }, { icon: 'folder-plus', label: 'Nuevo proyecto', fn: () => editProject() }, { icon: 'square-dashed', label: 'Nueva área', fn: () => editArea() }]); else openQuick({}); }
+function Quick({ c }) {
+  const [text, setText] = useState(c.text || ''), [man, setMan] = useState({}), [ign, setIgn] = useState([]), nref = useRef('');
+  const calc = text => { // se recalcula al guardar, por si se teclea más rápido de lo que se pinta
+    const pr = parseText(text, ign), pp = { ...pr.patch }; if (pp._impliedWhen && c.preset.when) delete pp.when; delete pp._impliedWhen;
+    const val = { ...c.preset, ...pp, ...man }; if (val.when) val.some = false; if (pp.project && !man.project) { val.area = null; val.heading = null; } if (pp.area && !('project' in man)) val.project = null; val.tags = [...new Set([...(pp.tags || []), ...(man.tags || [])])];
+    const m = pr.title.match(LEAD), title = m && pr.title.length > m[0].length ? pr.title.slice(m[0].length) : pr.title, em = man.emoji === '-' ? '' : man.emoji || (m && m[1]) || (S.settings.autoEmoji ? guessEmoji(title) : '');
+    return { pr, m, val, title, em };
+  }, { pr, val, em, title } = calc(text);
+  c.text = text;
+  const save = () => {
+    const now = $('#q-title').value.replace(/\n/g, ' '); if (!now.trim()) return closeCard();
+    const { m, val, title } = calc(now), t = newTask({ ...val, title, notes: nref.current, emoji: man.emoji || (m && m[1]) || '' }); if (t.time && t.when) t.dord = timedOrder(t);
+    tick(); closeCard(); const seen = t.when ? (t.when === UI.day || (UI.day === today() && t.when <= UI.day)) && UI.tab === 'hoy' && !UI.stack.length : false;
+    S.tasks[t.id] = t; touch('tasks/' + t.id);
+    const inCtx = seen || (UI.stack.length && (t.project && UI.stack[UI.stack.length - 1].id === t.project || t.area && UI.stack[UI.stack.length - 1].id === t.area));
+    commit(); if (!inCtx) { const w = t.when ? para(t.when) : 'en ' + (t.some ? 'Algún día' : (S.projects[t.project] || S.areas[t.area] || { title: 'Entrada' }).title); toast('Guardada ' + w, () => { delete S.tasks[t.id]; touch('tasks/' + t.id); commit(); }); }
+  };
+  c.leave = save;
+  const raw = {}; pr.tokens.forEach(t => raw[t.kind === 'time' || t.kind === 'slot' ? 'when' : t.kind] = [...(raw[t.kind === 'time' || t.kind === 'slot' ? 'when' : t.kind] || []), t.raw]);
+  const where = S.projects[val.project] || S.areas[val.area], chips = chipsOf(val).map(x => { const k = x.icon === 'repeat' ? 'repeat' : x.k === 'tags' ? 'tag' : x.k === 'move' ? 'project' : x.k; const auto = raw[k] && !(x.k in { when: 1 } && 'when' in man); return { ...x, auto: auto ? raw[k] : null }; });
+  const acts = { when: () => whenSheet(val, v => setMan(s => ({ ...s, ...v }))), due: () => pickDue(val.due, d => setMan(s => ({ ...s, due: d }))), move: () => moveSheet(val, v => setMan(s => ({ ...s, project: v.project || null, area: v.area || null, heading: v.heading || null }))), tags: () => pickTags(val.tags, v => setMan(s => ({ ...s, tags: v }))) };
+  return html`<div class="q-top"><button class="ed-emo" aria-label="Elegir icono" onClick=${() => pickEmoji(e => setMan(s => ({ ...s, emoji: e || '-' })), true, title, em)}>${em1(em) || html`<${Ic} n="smile" s=${19} />`}</button><textarea id="q-title" rows="1" placeholder="Nueva tarea" aria-label="Nueva tarea" enterkeyhint="done" ref=${once(c.text || '')} onInput=${e => { fit(e.target); setText(e.target.value.replace(/\n/g, ' ')); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { e.stopPropagation(); closeCard(); } }}></textarea></div>
+    <textarea id="q-notes" class="ed-no" rows="1" placeholder="Notas" aria-label="Notas" ref=${once('')} onInput=${e => { fit(e.target); nref.current = e.target.value; }}></textarea>
+    <div class="q-chips"><${Chips} list=${chips} onTap=${(k, x) => x.auto ? setIgn([...ign, ...x.auto]) : acts[k]()} /></div>
+    <div class="ed-bar q-bar"><button aria-label="Programar" onClick=${acts.when}><${Ic} n="calendar-days" /></button><button aria-label="Fecha límite" onClick=${acts.due}><${Ic} n="flag" /></button><button aria-label="Etiquetas" onClick=${acts.tags}><${Ic} n="tag" /></button><s></s><button class="dest" onClick=${acts.move}><${Ic} n=${where ? 'folder' : 'inbox'} s=${16} w=${2} /><span>${where ? where.title : 'Entrada'}</span></button><button class="send" aria-label="Guardar tarea" disabled=${!text.trim()} onClick=${save}><${Ic} n="arrow-up" s=${20} w=${2.4} /></button></div>`;
+}
+
+/* ───────── Fichas de proyecto, área y perfil ───────── */
+function editProject(p, preset = {}, done) {
+  openCard({ title: p ? 'Editar proyecto' : 'Nuevo proyecto', body: ({ c }) => {
+    const [v, set] = useState(p ? { ...p } : { title: '', emoji: '', color: all('projects').length % 7 + 1, area: null, due: null, ...preset }), up = x => set(o => ({ ...o, ...x })), em = v.emoji || guessEmoji(v.title) || '📁';
+    const save = () => { const t = $('#p-title').value.replace(/\n/g, ' ').trim(); if (!t) return closeCard(); const n = p ? { title: t, emoji: em, color: v.color, area: v.area, due: v.due } : newProject({ title: t, emoji: em, color: v.color, area: v.area, due: v.due }); const id = p ? p.id : n.id; closeCard(); if (p) { const ti = $('#pt-' + id); if (ti) { ti.value = t; fit(ti); } } tx(null, put => put('projects', id, n)); if (done) done(id); else if (!p) setTimeout(() => push('project', id), 150); };
+    c.leave = p ? save : closeCard;
+    return html`<div class="q-top"><button class="bub lg" aria-label="Elegir icono" style=${`background:${TINT[v.color]}`} onClick=${() => pickEmoji(e => up({ emoji: e }), false, v.title, em)}>${em1(em)}</button><textarea id="p-title" rows="1" placeholder="Nombre del proyecto" aria-label="Nombre del proyecto" enterkeyhint="done" ref=${once(v.title)} onInput=${e => { fit(e.target); up({ title: e.target.value.replace(/\n/g, ' ') }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') closeCard(); }}></textarea></div>
+      <div class="tints" role="radiogroup" aria-label="Color">${TINT.map((t, i) => html`<button key=${i} role="radio" aria-checked=${v.color === i} aria-label=${'Color ' + (i + 1)} class=${v.color === i ? 'on' : ''} style=${`background:${t}`} onClick=${() => up({ color: i })}></button>`)}</div>
+      ${areas().length ? html`<div class="chips hs row1">${[{ id: null, title: 'Sin área' }, ...areas()].map(a => html`<button key=${a.id} class=${'chip' + ((v.area || null) === a.id ? ' on' : '')} onClick=${() => up({ area: a.id })}>${a.emoji ? html`<span class="emo">${em1(a.emoji)}</span>` : ''}${a.title}</button>`)}</div>` : ''}
+      <div class="ed-bar"><button class="dest" onClick=${() => pickDue(v.due, d => up({ due: d }))}><${Ic} n="flag" s=${16} w=${2} /><span>${v.due ? cap(para(v.due, false)) : 'Fecha límite'}</span></button><s></s><button class="ok" disabled=${!v.title.trim()} onClick=${save}>${p ? 'Guardar' : 'Crear'}</button></div>`;
+  } }, '#p-title');
+}
+function editArea(a) {
+  openCard({ title: a ? 'Editar área' : 'Nueva área', body: ({ c }) => { const [v, set] = useState(a ? { ...a } : { title: '', emoji: '' }), em = v.emoji || guessEmoji(v.title) || '🗂️'; const save = () => { const t = $('#a-title').value.replace(/\n/g, ' ').trim(); closeCard(); if (t) tx(null, put => put('areas', a ? a.id : uid(), { title: t, emoji: em, ...(a ? {} : { ord: Date.now() }) })); }; c.leave = a ? save : closeCard;
+    return html`<div class="q-top"><button class="ed-emo" aria-label="Elegir icono" onClick=${() => pickEmoji(e => set(o => ({ ...o, emoji: e })), false, v.title, em)}>${em1(em)}</button><textarea id="a-title" rows="1" placeholder="Nombre del área" aria-label="Nombre del área" enterkeyhint="done" ref=${once(v.title)} onInput=${e => { const t = e.target.value.replace(/\n/g, ' '); set(o => ({ ...o, title: t })); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') closeCard(); }}></textarea></div><p class="hint">Un área agrupa proyectos y tareas que no terminan nunca: trabajo, casa, salud.</p><div class="ed-bar"><s></s><button class="ok" disabled=${!v.title.trim()} onClick=${save}>${a ? 'Guardar' : 'Crear'}</button></div>`; } }, '#a-title');
+}
+function ask(title, val, done) { openCard({ title, body: ({ c }) => { const save = () => { const v = $('#ask').value.trim(); closeCard(); if (v && v !== val) done(v); }; c.leave = closeCard; return html`<p class="hint t">${title}</p><div class="q-top"><textarea id="ask" rows="1" aria-label=${title} autocapitalize="none" enterkeyhint="done" ref=${once(val)} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') closeCard(); }}></textarea></div><div class="ed-bar"><s></s><button class="ok" onClick=${save}>Guardar</button></div>`; } }, '#ask'); }
+function editProfile() {
+  const A = '🙂 😎 🤓 🧑‍💻 👷 🚊 🏋️ 📷 🦊 🐼 🐙 🌵'.split(' '), C = ['#ffe45c', '#d8f3dc', '#dedcfb', '#cfd5fb', '#fde2d3', '#fbd9e6', '#cdeef2'];
+  openCard({ title: 'Tu perfil', body: ({ c }) => { const [v, set] = useState({ avatar: S.settings.avatar, avatarBg: S.settings.avatarBg }); const save = () => { const name = $('#me').value.trim(); closeCard(); setPref({ name, ...v }); }; c.leave = save;
+    return html`<div class="q-top"><span class="ava" style=${`width:52px;height:52px;font-size:29px;background:${v.avatarBg}`}>${v.avatar}</span><textarea id="me" rows="1" placeholder="Tu nombre" aria-label="Tu nombre" enterkeyhint="done" ref=${once(S.settings.name)} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }}></textarea></div><div class="emos six">${A.map(e => html`<button key=${e} class=${v.avatar === e ? 'on' : ''} aria-label=${e} onClick=${() => set(o => ({ ...o, avatar: e }))}>${e}</button>`)}</div><div class="tints">${C.map(x => html`<button key=${x} aria-label="Color de fondo" class=${v.avatarBg === x ? 'on' : ''} style=${`background:${x}`} onClick=${() => set(o => ({ ...o, avatarBg: x }))}></button>`)}</div><div class="ed-bar"><s></s><button class="ok" onClick=${save}>Guardar</button></div>`; } }, '#me');
+}
+
+/* ───────── Barra inferior y raíz ───────── */
+const NAV = [['hoy', 'Hoy', 'M12 2.700c.6 0 1.200.2 1.700.6l6 4.700c.7.5 1.100 1.300 1.100 2.200v7.300a3.500 3.500 0 0 1-3.500 3.500H6.700a3.500 3.500 0 0 1-3.500-3.500v-7.300c0-.9.4-1.700 1.100-2.200l6-4.700c.5-.4 1.100-.6 1.700-.6zM9 15.200a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2z'], ['proyectos', 'Proyectos', 'M5.500 3h4a2.500 2.500 0 0 1 2.500 2.500v13A2.500 2.500 0 0 1 9.500 21h-4A2.500 2.500 0 0 1 3 18.500v-13A2.500 2.500 0 0 1 5.500 3zM16 3h2.500A2.500 2.500 0 0 1 21 5.500V8a2.500 2.500 0 0 1-2.500 2.500H16A2.500 2.500 0 0 1 13.500 8V5.500A2.500 2.500 0 0 1 16 3zM16 12h2.500a2.500 2.500 0 0 1 2.500 2.500v4a2.500 2.500 0 0 1-2.500 2.500H16a2.500 2.500 0 0 1-2.500-2.500v-4A2.500 2.500 0 0 1 16 12z'], ['ajustes', 'Ajustes', 'M12 2.500a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM12 14c4.700 0 8.500 2.300 8.500 5.200 0 1.300-1.100 2.300-2.400 2.300H5.900c-1.300 0-2.400-1-2.400-2.300C3.500 16.300 7.300 14 12 14z']];
+function pickTab(v) {
+  if (UI.open) closeTask(false);
+  if (UI.stack.length) { const n = UI.stack.length; if (v === UI.tab) { UI.stack.splice(0, n - 1); commit({ anim: false }); return back(); } UI.stack = []; $$('.page').forEach(p => { p.style.transform = p.style.filter = ''; }); }
+  if (v === UI.tab) { const sc = $(`[data-page="${v}"] .scroll`); sc.scrollTo({ top: 0, behavior: 'smooth' }); if (v === 'hoy' && UI.day !== today()) setDay(today()); return; }
+  UI.tab = v; commit({ anim: false }); const pg = $(`[data-page="${v}"] .wrap`); pg && anim(pg, { opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: 260 });
+}
+const PAGES = { project: Project, area: Area, search: Search, progress: Progress, gestures: Gestures, backup: Backup, tags: Tags };
+function App() {
+  const up = UI.open || UI.sel;
+  return html`<div class="pages"><${Hoy} /><${Proyectos} /><${Ajustes} />${UI.stack.map(s => { const C = PAGES[s.type]; return C ? html`<${C} key=${s.key} k=${s.key} id=${s.id} />` : html`<${ListPage} key=${s.key} k=${s.key} type=${s.type} />`; })}</div>
+    <nav class=${'nav' + (up ? ' away' : '')} inert=${up ? true : null}><${Seg} cls="tabs" label="Secciones" value=${UI.tab} onPick=${pickTab} items=${NAV.map(([id, label, d]) => ({ id, label, svg: html`<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d=${d} /></svg>` }))} /><button class="fab" aria-label="Añadir" onClick=${e => fabTap(e.currentTarget)}><${Ic} n="plus" s=${27} w=${1.9} /></button></nav>
+    ${UI.sel ? html`<${SelBar} />` : ''}
+    ${UI.card ? html`<${TCard} key=${UI.card.id} c=${UI.card} />` : ''}
+    ${UI.sheets.map(s => html`<${Sheet} key=${s.id} s=${s} />`)}
+    ${UI.menu ? html`<${Menu} key=${UI.menu.id} />` : ''}
+    <${Toast} />`;
+}
+
+addEventListener('keydown', e => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName);
+  if (e.key === 'Escape') { if (UI.menu) closeMenu(); else if (UI.sheets.length) closeSheet(UI.sheets[UI.sheets.length - 1]); else if (UI.card) closeCard(); else if (UI.sel) endSel(); else if (UI.open) closeTask(); else if (UI.stack.length) back(); return; }
+  if (typing || e.metaKey || e.ctrlKey || e.altKey || UI.sheets.length || UI.card || UI.menu) return;
+  if (e.key === 'n') { e.preventDefault(); openQuick({}); } if (e.key === '/' || e.key === 'f') { e.preventDefault(); openSearch(); } if (e.key === 't') { UI.stack = []; UI.tab = 'hoy'; setDay(today()); commit({ anim: false }); }
+});
+// al pasar la medianoche, Hoy sigue siendo hoy
+let lastT = today();
+const roll = () => { const t = today(); if (t !== lastT) { if (UI.day === lastT) UI.day = t; lastT = t; whenIdle(() => commit({ anim: false })); } };
+setInterval(roll, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) roll(); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => commit({ anim: false })); new MutationObserver(() => booted && commit({ anim: false })).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+function start(d) {
+  try { UI.folded = JSON.parse(localStorage.getItem('trazo:folded') || '{}'); } catch (e) { }
+  if (d && d.tab) Object.assign(UI, { tab: d.tab, day: d.day >= today() ? d.day : today(), seg: d.seg, stack: (d.stack || []) });
+  loadLocal(); applyMode(); commit(); booted = true; connect();
+  if (d && d.text) { openQuick(d.preset || {}); UI.card.text = d.text; const i = $('#q-title'); i.value = d.text; i.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+start({});
+if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker.register('sw.js').catch(() => { });
