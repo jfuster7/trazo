@@ -210,45 +210,25 @@ const Q = {
 };
 const progress = id => { const ts = Q.project(id); const d = ts.filter(t => t.done).length; return { total: ts.length, done: d, left: ts.length - d }; };
 
-/* ───────── Guardado: espejo local + base de datos del artifact ───────── */
-// el servidor devuelve los campos en otro orden: se compara el contenido, no el texto
+/* ───────── Guardado: en el dispositivo; account.js lo lleva a Notion ───────── */
+// Notion devuelve los campos en otro orden: se compara el contenido, no el texto
 const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
-const LS = 'trazo:v1', LD = 'trazo:dirty';
-const dirty = new Set(), flying = new Set();
-let gotSet = false; const early = {}; // ajustes tocados antes de que llegue lo guardado
-let dbx = null, tSave = 0, tFlush = 0;
-const val = key => { if (key === 'meta/settings') return S.settings; const [k, id] = key.split('/'); return S[k][id]; };
+const LS = 'trazo:v1';
+let tSave = 0;
 const saveNow = () => { clearTimeout(tSave); if (!S.ready) return; try { localStorage.setItem(LS, JSON.stringify({ tasks: S.tasks, projects: S.projects, areas: S.areas, settings: S.settings })); } catch (e) { toast('No queda espacio en este dispositivo. Guarda una copia de seguridad.'); } };
-function mirror() { dirty.clear(); clearTimeout(tSave); tSave = setTimeout(saveNow, 120); }
+function mirror() { clearTimeout(tSave); tSave = setTimeout(saveNow, 120); }
 // si se cierra la app a mitad de un cambio, se guarda antes de salir
 addEventListener('pagehide', saveNow); document.addEventListener('visibilitychange', () => document.hidden && saveNow());
 // otra pestaña abierta con la app: se recoge lo que guardó
 addEventListener('storage', e => { if (e.key === LS && e.newValue) whenIdle(() => { loadLocal(); applyMode(); commit(); }); });
-function touch(key) { dirty.add(key); mirror(); clearTimeout(tFlush); tFlush = setTimeout(flush, 350); }
-async function send(key) {
-  dirty.delete(key); flying.add(key);
-  const v = val(key), ref = dbx.doc(key);
-  try { v ? await ref.set(JSON.parse(JSON.stringify(v))) : await ref.delete(); S.sync = 'ok'; }
-  catch (e) {
-    if (!dirty.has(key)) dirty.add(key);
-    const c = e && e.code;
-    if (c === 'quota_exceeded') toast('No queda espacio para guardar más tareas');
-    if (c === 'invalid_argument' || c === 'not_granted' || c === 'revoked') { S.sync = 'local'; dirty.delete(key); }
-    else setTimeout(flush, 3000 + Math.random() * 2000);
-  }
-  flying.delete(key); mirror();
-  if (dirty.has(key)) { clearTimeout(tFlush); tFlush = setTimeout(flush, 400); }
-}
-function flush() { if (!dbx) return; [...dirty].filter(k => !flying.has(k) && (k !== 'meta/settings' || gotSet)).slice(0, 12).forEach(send); if (dirty.size) { clearTimeout(tFlush); tFlush = setTimeout(flush, 600); } }
-
+function touch() { mirror(); SY.poke(); }
 function loadLocal() {
   try {
     const j = JSON.parse(localStorage.getItem(LS) || 'null');
     if (j) { KINDS.forEach(k => S[k] = j[k] || {}); S.settings = { ...DEFAULTS, ...j.settings }; S.ready = true; }
-    JSON.parse(localStorage.getItem(LD) || '[]').forEach(k => dirty.add(k));
   } catch (e) { }
 }
-async function connect() { S.ready = true; commit({ anim: false }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } }
+async function connect() { S.ready = true; commit({ anim: false }); SY.init(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } }
 
 /* ───────── Cambios con deshacer ───────── */
 function tx(label, fn, opt = {}) {
@@ -262,8 +242,13 @@ function tx(label, fn, opt = {}) {
   if (label) toast(label, () => { prev.forEach((v, key) => { const [k, id] = key.split('/'); if (v) S[k][id] = v; else delete S[k][id]; touch(key); }); commit(); });
   commit(opt);
 }
-const setPref = p => { if (!gotSet) Object.assign(early, p); Object.assign(S.settings, p); touch('meta/settings'); applyMode(); commit({ anim: false }); };
+const setPref = p => { Object.assign(S.settings, p); touch('meta/settings'); applyMode(); commit({ anim: false }); };
 
+// la siguiente vez de una tarea que se repite; el nombre lleva la fecha para que dos dispositivos creen la misma
+function nextOf(t, T) {
+  const from = t.repeat.after ? T : (t.when && t.when > T ? t.when : T), nx = nextDate(t.repeat, from);
+  return newTask({ ...t, id: t.id.split('_')[0] + '_' + nx, when: nx, done: null, spawn: null, created: Date.now(), check: (t.check || []).map(x => ({ ...x, d: false })), due: t.due && t.when ? addDays(nx, diffDays(t.due, t.when)) : null });
+}
 function toggleDone(id) {
   const t = S.tasks[id]; if (!t) return;
   clearTimeout(UI.linger.get(id));
@@ -277,8 +262,7 @@ function toggleDone(id) {
   UI.linger.set(id, setTimeout(() => { UI.linger.delete(id); whenIdle(() => commit()); }, 1150));
   tx(null, put => {
     if (t.repeat) {
-      const T = today(), from = t.repeat.after ? T : (t.when && t.when > T ? t.when : T), nx = nextDate(t.repeat, from);
-      const c = newTask({ ...t, id: uid(), when: nx, done: null, spawn: null, created: Date.now(), check: (t.check || []).map(x => ({ ...x, d: false })), due: t.due && t.when ? addDays(nx, diffDays(t.due, t.when)) : null });
+      const c = nextOf(t, today()); if (S.tasks[c.id]) c.id = uid();
       put('tasks', c.id, c); patch.spawn = c.id;
     }
     put('tasks', id, patch);

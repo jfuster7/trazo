@@ -303,7 +303,7 @@ function Ajustes() {
       <${Li} icon="sunrise" label="Agrupar por momento del día" right=${html`<${Switch} on=${s.slots} label="Agrupar por momento del día" onFlip=${v => setPref({ slots: v })} />`} />
       <${Li} icon="smile" label="Emojis automáticos" right=${html`<${Switch} on=${s.autoEmoji} label="Emojis automáticos" onFlip=${v => setPref({ autoEmoji: v })} />`} /></div>
     <div class="card lst big"><${Li} icon="hand" label="Gestos" onTap=${() => push('gestures')} /><${Li} icon="shield-check" label="Copia de seguridad" onTap=${() => push('backup')} /><${Li} icon="trash-2" label="Papelera" val=${tr || ''} onTap=${() => push('trash')} /></div>
-    <div class="card lst big"><${Li} icon="circle-question-mark" label="Añadir la guía de inicio" onTap=${() => { seedGuide(); }} /><${Li} icon="info" label="Guardado" val="En este dispositivo" onTap=${() => toast('Las tareas se quedan en este dispositivo. Haz copias de vez en cuando.')} /></div></div><//>`;
+    <div class="card lst big"><${Li} icon="circle-question-mark" label="Añadir la guía de inicio" onTap=${() => { seedGuide(); }} /><${Li} icon="cloud" label="Sincronización" val=${syncLabel()} onTap=${syncMenu} /></div></div><//>`;
 }
 function Progress({ k }) {
   const W = weekStats(), n = W.reduce((a, b) => a + b.n, 0), P0 = weekStats(-1).reduce((a, b) => a + b.n, 0), mx = Math.max(4, ...W.map(x => x.n)), T = today();

@@ -212,6 +212,7 @@ function App() {
     ${UI.card ? html`<${TCard} key=${UI.card.id} c=${UI.card} />` : ''}
     ${UI.sheets.map(s => html`<${Sheet} key=${s.id} s=${s} />`)}
     ${UI.menu ? html`<${Menu} key=${UI.menu.id} />` : ''}
+    ${SY.st.login ? html`<${Login} />` : ''}
     <${Toast} />`;
 }
 
@@ -233,5 +234,7 @@ function start(d) {
   loadLocal(); applyMode(); commit(); booted = true; connect();
   if (d && d.text) { openQuick(d.preset || {}); UI.card.text = d.text; const i = $('#q-title'); i.value = d.text; i.dispatchEvent(new Event('input', { bubbles: true })); }
 }
-start({});
-if ('serviceWorker' in navigator && location.protocol === 'https:' || location.hostname === 'localhost') navigator.serviceWorker.register('sw.js').catch(() => { });
+// el botón + del widget abre la app con la tarjeta de nueva tarea
+const neu = new URLSearchParams(location.search).has('nueva'); if (neu) history.replaceState(null, '', location.pathname);
+start({}); if (neu) openQuick({});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
