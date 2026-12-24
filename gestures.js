@@ -282,8 +282,16 @@ function pageSpring(pg) {
 }
 const under = pg => { let u = pg.previousElementSibling; while (u && (u.hidden || !u.classList.contains('page'))) u = u.previousElementSibling; return u; };
 const settle = pg => { const u = under(pg); if (u) u.style.transform = u.style.filter = ''; };
-const pushIn = pg => { if (pg._in) return; pg._in = 1; pageSpring(pg).set(1).to(0, { done: () => settle(pg) }); };
-function popOut(pg, v = 0) { if (pg._out) return; pg._out = 1; pg.style.pointerEvents = 'none'; pageSpring(pg).to(1, { v, r: .36, done: () => { settle(pg); UI.stack.pop(); commit({ anim: false }); } }); }
+// La búsqueda no entra deslizándose: su campo ya tiene el foco y, si se moviera, el cursor de iOS se vería primero donde empieza la animación
+const still = pg => pg.dataset.page.startsWith('search');
+function pushIn(pg) {
+  if (pg._in) return; pg._in = 1; if (!still(pg)) return pageSpring(pg).set(1).to(0, { done: () => settle(pg) });
+  pageSpring(pg).set(0); settle(pg); anim(pg, { opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
+  $$('.wrap > :not(.find)', pg).forEach(n => anim(n, { transform: ['translateY(-12px)', 'none'] }, { duration: 380 }));
+}
+function popOut(pg, v = 0) { if (pg._out) return; pg._out = 1; pg.style.pointerEvents = 'none'; const fin = () => { settle(pg); UI.stack.pop(); commit({ anim: false }); };
+  if (still(pg) && !v && !pageSpring(pg).x) { const i = $('input', pg); i && i.blur(); anim(pg, { opacity: [1, 0] }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; return; }
+  pageSpring(pg).to(1, { v, r: .36, done: fin }); }
 let P = null;
 document.addEventListener('touchstart', e => {
   const pg = e.target.closest && e.target.closest('.page.push'); if (!pg || e.touches.length > 1 || R && R.mode) { P = null; return; }
@@ -309,7 +317,9 @@ function pullSearch(sc) {
     if (!g.on) { if (dy <= 0 || Math.abs(dx) > dy) { if (Math.abs(dx) + Math.abs(dy) > 3) g = null; return; } g.on = 1; if (R) endRow(true); }
     e.preventDefault(); const was = s.x > 68; s.set(dy > 0 ? rubber(dy, 320) : 0); if (!was && s.x > 68) tick();
   }, { passive: false });
-  const end = () => { if (!g || !g.on) { g = null; return; } g = null; const go = s.x > 68; s.to(0, { r: .4 }); hush(); if (go) openSearch(); };
+  const end = () => { if (!g || !g.on) { g = null; return; } g = null; const go = s.x > 68, y = s.x; hush(); if (!go || !$('.xf', inn)) { s.to(0, { r: .4 }); if (go) openSearch(); return; }
+    // el buscador se abre aquí mismo: la cabecera va a su sitio de golpe y sólo vuelve deslizándose lo de debajo
+    s.set(0); openSearch(); [...inn.children].slice(1).forEach(n => anim(n, { transform: [`translateY(${y}px)`, 'none'] }, { duration: 420 })); };
   sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', () => { g = null; s.to(0); });
 }
 

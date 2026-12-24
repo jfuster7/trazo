@@ -17,7 +17,7 @@ E("pickTab('ajustes')"); t(500); L=p.locator('.li',has_text='Sincronización').l
 p.reload(); t(1500); ok('sigue ahí al cerrar y abrir sin red',E("all('tasks').some(x=>x.title==='Creada en el tren')&&!!S.tasks.a1.done")); ok('aún no ha llegado','Creada en el tren' not in rows())
 c.set_offline(False); t(6000); r=rows(); ok('al volver la red se envía solo','Creada en el tren' in r and r['Con red']['hecha'],list(r)); ok('nada pendiente',E('SY.pending().length')==0)
 # versión nueva: se descarga entera y se aplica
-s=open(SITE+'/index.html').read(); open(SITE+'/index.html','w').write(s.replace('content="1.5.0"','content="9.9.9"')); subprocess.run(['node','stamp.mjs'],cwd=SITE,stdout=subprocess.DEVNULL)
+s=open(SITE+'/index.html').read(); open(SITE+'/index.html','w').write(__import__('re').sub(r'content="1[.0-9]+"','content="9.9.9"',s)); subprocess.run(['node','stamp.mjs'],cwd=SITE,stdout=subprocess.DEVNULL)
 V="document.querySelector('meta[name=version]').content"; p.goto('http://localhost:8124/'); t(4000); ok('al abrir pasa a la versión nueva',E(V)=='9.9.9',E(V)); ok('sin perder nada',E("all('tasks').length")==2)
 ok('una sola versión guardada',E("caches.keys().then(k=>k.length)")==1); c.set_offline(True); p.goto('http://localhost:8124/?nueva=1'); t(1200); ok('y el + del widget abre sin red',p.locator('#q-title').count()==1)
 print(err); print('fallos:',fails); b.close(); pw.stop(); srv.terminate()
