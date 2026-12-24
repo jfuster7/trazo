@@ -109,6 +109,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; font-size: inherit } small { fo
 .mark { position: absolute; left: 14px; right: 10px; top: 4px; height: 38px; border-radius: 12px; border: 1.5px dashed var(--faint); color: var(--ink3); font-size: 15px; line-height: 35px; padding-left: 14px; opacity: 0; transition: opacity .15s; pointer-events: none } .mark.on { opacity: 1 }
 
 /* ── Tarea abierta ── */
+.row.was { position: absolute; z-index: 1; inset: 0 0 auto; margin: 0; pointer-events: none } .row:has(> .was) > .row-in, .row:has(> .was) > .ed { position: relative; z-index: 2 }
 .has-open .row:not(.open), .has-open .g-head { opacity: .32; transition: opacity .25s } .row, .g-head { transition: opacity .25s }
 .row.open { margin: 4px 0; background: var(--fill); border-radius: 20px; touch-action: auto } .ed { padding: 6px 8px 6px 10px } .ed-top, .q-top { display: flex; align-items: flex-start } .ed .chk path { stroke: var(--fill) } .ed .ed-top .chk { margin-left: -2px }
 .ed-emo { width: 32px; height: 44px; display: grid; place-items: center; font-size: 17px; flex: none; color: var(--ink3); font-family: "Apple Color Emoji", "Noto Color Emoji", sans-serif; margin-right: 3px } .ed-ti { padding: 10px 8px 6px 0; font-size: 17px; line-height: 24px; font-weight: 520 }

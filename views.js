@@ -79,7 +79,12 @@ function Row({ t, ctx = {}, g = '' }) {
 }
 
 /* ───────── Tarea abierta en su sitio ───────── */
-function openTask(id) { if (UI.open) closeTask(false); UI.open = id; commit(); requestAnimationFrame(() => { const r = $('.row.open'); if (!r) return; setTimeout(() => { if (!r.isConnected) return; const sc = r.closest('.scroll'), b = r.getBoundingClientRect(), s = sc.getBoundingClientRect(); if (b.bottom > s.bottom - 110) sc.scrollBy({ top: Math.min(b.bottom - s.bottom + 130, b.top - s.top - 90), behavior: 'smooth' }); }, 260); }); }
+function openTask(id) {
+  if (UI.open) closeTask(false); UI.open = id; commit(); const r = $('.page:not([hidden]) .row.open'); if (!r) return;
+  // si no cabe, la página acompaña al despliegue; se cuenta lo que encoge otra tarea abierta más arriba
+  const sc = r.closest('.scroll'), s = sc.getBoundingClientRect(), rows = $$('.row', r.closest('.list')), up = rows.slice(0, rows.indexOf(r)).reduce((n, x) => n + (x._an && x._h ? x._h - x.offsetHeight : 0), 0);
+  const top = r.getBoundingClientRect().top + up, end = top + (r._h || r.offsetHeight); if (end > s.bottom - 110) glide(sc, Math.min(end - s.bottom + 130, top - s.top - 90));
+}
 function closeTask(c = true) {
   const id = UI.open; if (!id) return; UI.open = null; const t = S.tasks[id];
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -141,8 +146,10 @@ function WeekStrip() {
   const cnt = {}; openTasks().forEach(t => { const d = t.when || t.due; if (d) cnt[d < T ? T : d] = 1; });
   useLayoutEffect(() => { const el = ref.current, x = wk * el.offsetWidth; if (!el.offsetWidth || Math.abs(el.scrollLeft - x) < 2) { first.current = !el.offsetWidth; return; } el.scrollTo({ left: x, behavior: first.current || RM.matches ? 'instant' : 'smooth' }); first.current = false; }, [wk, w0]);
   useEffect(() => { let W = ref.current.offsetWidth; const ro = new ResizeObserver(() => { const el = ref.current; if (el && el.offsetWidth !== W) { W = el.offsetWidth; el.scrollTo({ left: Math.floor(diffDays(UI.day, w0) / 7) * W, behavior: 'instant' }); } }); ro.observe(ref.current); return () => ro.disconnect(); }, [w0]);
+  // sólo se repinta si cambia el día elegido o en qué días hay tareas
+  const btns = useMemo(() => days.map(d => { const x = D(d); return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}><small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; }), [w0, T, UI.day, Object.keys(cnt).sort().join()]);
   return html`<div class="card week"><div class="strip hs" ref=${ref}><div class="strip-in" style=${`width:${N * 100}%`}><i class="day-th" style=${`width:${100 / N / 7}%;transform:translateX(${i * 100}%)`}></i>
-    ${days.map(d => { const x = D(d); return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}><small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; })}
+    ${btns}
   </div></div></div>`;
 }
 const dark = () => S.settings.mode === 'dark' || (S.settings.mode === 'auto' && (document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)));
@@ -246,7 +253,7 @@ function Area({ id, k }) {
   const L = Q.area(id), ps = openProjects().filter(p => p.area === id);
   return html`<${Page} id=${k} push title=${a.title} right=${html`<button class="rnd" aria-label="Opciones del área" onClick=${e => areaMenu(a, e.currentTarget)}><${Ic} n="ellipsis" s=${22} w=${2} /></button>`}>
     <header class="lh"><h1><span class="emo">${em1(icoOf(a, true))}</span>${a.title}</h1></header>
-    <div class="card main np"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${id} data-drop="area">${L.length ? html`<div class="grp" data-k="g">${Rows(L, { date: true })}</div>` : html`<${Empty} big="Sin tareas sueltas" small="Las tareas de esta área que no van en un proyecto viven aquí." />`}</div></div>
+    ${L.length ? html`<div class="card main np" key="l"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${id} data-drop="area"><div class="grp" data-k="g">${Rows(L, { date: true })}</div></div></div>` : ps.length ? '' : html`<${Empty} big="Área vacía" small="Pulsa + para añadir una tarea o un proyecto." />`}
     ${ps.length ? html`<${Projs} L=${ps} />` : ''}
   <//>`;
 }

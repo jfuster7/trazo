@@ -39,13 +39,29 @@ const anim = (el, kf, o = {}) => { if (RM.matches) kf = Object.fromEntries(Objec
 function tick() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
 
 /* ───────── Entradas y salidas de lista ───────── */
+const spot = n => { const c = $('.chk > i, .pick', n), t = $('.tt, .ed-ti', n), b = n.getBoundingClientRect(); return c && t ? [t.getBoundingClientRect().left - b.left, c.getBoundingClientRect().top - b.top] : null; }; // dónde empieza el título: lo que no debe dar saltos
 function capture() {
   const nodes = new Map(), lists = new Map();
   $$('.page:not([hidden]) .list').forEach(l => {
     lists.set(l, { view: l.dataset.view, h: l.offsetHeight });
-    $$('[data-k]', l).forEach(n => nodes.set(n, { p: n.parentNode, prev: n.previousElementSibling, h: n.offsetHeight, l }));
+    $$('[data-k]', l).forEach(n => { const id = n.dataset.id, open = n.classList.contains('open'), o = { p: n.parentNode, prev: n.previousElementSibling, h: n.offsetHeight, l, id, open }; if (id && (open || id === UI.open)) { o.at = spot(n); o.m = parseFloat(getComputedStyle(n).marginTop) || 0; } nodes.set(n, o); });
   });
   return { nodes, lists };
+}
+const [SNAP, SNAP_T] = springCSS(1, .32);
+// una animación de alto interrumpida se corta antes de medir: la siguiente sale del punto exacto en el que iba
+const halt = n => { if (!n._an) return; n._an.onfinish = null; n._an.cancel(); n._an = null; n.style.overflow = ''; };
+const clip = (n, kf, end, o) => { halt(n); n.style.overflow = 'hidden'; const a = n._an = anim(n, kf, o); a.onfinish = () => { n._an = null; n.style.overflow = ''; end && end(); }; };
+// Abrir o cerrar una tarea: es la misma fila, que cambia de alto mientras un contenido se funde con el otro
+function morph(y, n, o) {
+  const open = y.classList.contains('open'), h = y._h = y.offsetHeight, m = parseFloat(getComputedStyle(y).marginTop) || 0, t = open ? {} : { easing: SNAP, duration: SNAP_T * 1000 };
+  const a = o.at, b = spot(y), dx = a && b ? a[0] - b[0] : 0, dy = a && b ? a[1] - b[1] : 0, body = $(':scope > .ed, :scope > .row-in', y), old = $(':scope > .ed, :scope > .row-in', n);
+  clip(y, { height: [o.h + 'px', h + 'px'], marginTop: [o.m + 'px', m + 'px'], marginBottom: [o.m + 'px', m + 'px'], ...(open ? { backgroundColor: ['transparent', getComputedStyle(y).backgroundColor] } : {}) }, null, t);
+  // casilla y título son los mismos y se deslizan a su sitio; sólo se funde lo que los rodea
+  $$(open ? '.ed > :not(.ed-top), .ed-emo' : '.me, .rt', body.parentNode).forEach(x => x.animate({ opacity: [0, 1] }, { duration: open ? 240 : 200, easing: 'ease-out' })); $$(open ? '.chk, .ti' : '.ed-top', n).forEach(x => { x.style.visibility = 'hidden'; });
+  if (!RM.matches) { anim(body, { transform: [`translate(${dx}px,${dy}px)`, 'none'] }, t); old && anim(old, { transform: ['none', `translate(${-dx}px,${-dy}px)`] }, t); }
+  halt(n); $$('.was', n).forEach(x => x.remove()); $$('[id]', n).forEach(x => x.removeAttribute('id')); delete n.dataset.k; delete n.dataset.id; n.inert = true; n.classList.add('was'); y.append(n);
+  n.animate({ opacity: [1, 0] }, { duration: open ? 110 : 150, easing: 'ease-out', fill: 'forwards' }).onfinish = () => n.remove();
 }
 function animate(snap) {
   const same = l => l.isConnected && snap.lists.has(l) && snap.lists.get(l).view === l.dataset.view;
@@ -55,9 +71,11 @@ function animate(snap) {
     [...l.children].forEach(c => anim(c, { opacity: [0, 1], transform: [`translate3d(${dir * 28}px,0,0)`, 'none'] }));
   });
   if (snap.nodes.size > 260) return;
-  const clip = (n, kf, end) => { n.style.overflow = 'hidden'; anim(n, kf).onfinish = () => { n.style.overflow = ''; end && end(); }; };
+  const now = $$('.page:not([hidden]) .list').filter(same).flatMap(l => $$('[data-k]', l)), born = new Map(), done = new Set();
+  now.forEach(n => { halt(n); if (!snap.nodes.has(n) && n.dataset.id) born.set(n.dataset.id, n); });
+  snap.nodes.forEach((o, n) => { const y = o.id && !n.isConnected && born.get(o.id); if (y && y.parentNode === o.p && (o.open || y.classList.contains('open'))) { morph(y, n, o); done.add(y); done.add(n); } });
   snap.nodes.forEach((o, n) => {
-    if (!same(o.l) || !o.h) return;
+    if (done.has(n) || !same(o.l) || !o.h) return;
     if (n.isConnected) {
       if (!n.classList.contains('grp')) { const h = n.offsetHeight; if (Math.abs(h - o.h) > 1) clip(n, { height: [o.h + 'px', h + 'px'] }); }
     } else if (o.p.isConnected && !RM.matches) { // se fue: colapsa en su sitio
@@ -67,11 +85,16 @@ function animate(snap) {
     }
   });
   const fresh = new Set();
-  $$('.page:not([hidden]) .list').forEach(l => same(l) && $$('[data-k]', l).forEach(n => {
-    if (snap.nodes.has(n)) return; fresh.add(n);
+  now.forEach(n => {
+    if (snap.nodes.has(n) || done.has(n)) return; fresh.add(n);
     if (fresh.has(n.parentNode.closest('[data-k]'))) return;
     clip(n, { height: ['0px', n.offsetHeight + 'px'], opacity: [0, .3, 1] });
-  }));
+  });
+}
+// desplazamiento con muelle a la vez que la fila crece; si el dedo toca la página, manda el dedo
+function glide(sc, dy) {
+  const s = new Spring(sc.scrollTop, y => { sc.scrollTop = y; }, { r: .4 }), stop = () => { Spring.live.delete(s); sc.removeEventListener('touchstart', stop); };
+  sc.addEventListener('touchstart', stop, { passive: true }); s.to(sc.scrollTop + dy, { done: stop });
 }
 
 /* ───────── Coordinación ───────── */

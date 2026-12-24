@@ -1,6 +1,6 @@
 // Abre siempre al instante con lo guardado en el dispositivo, con o sin conexión.
 // Cada versión guarda todos sus archivos juntos, así nunca se mezclan dos. La marca la pone «node stamp.mjs» antes de publicar.
-const C = 'trazo-f5cfc0eceb', FILES = ["./", "index.html", "app.css", "preact.js", "icons.js", "glyphs.js", "emojis.js", "core.js", "account.js", "gestures.js", "views.js", "sheets.js", "manifest.webmanifest", "icons/trazo-180.png", "icons/trazo-192.png", "fonts/geist-latin-ext-wght-normal.woff2", "fonts/geist-latin-wght-normal.woff2", "fonts/instrument-serif-latin-400-italic.woff2", "fonts/instrument-serif-latin-ext-400-italic.woff2"];
+const C = 'trazo-9875c41005', FILES = ["./", "index.html", "app.css", "preact.js", "icons.js", "glyphs.js", "emojis.js", "core.js", "account.js", "gestures.js", "views.js", "sheets.js", "manifest.webmanifest", "icons/trazo-180.png", "icons/trazo-192.png", "fonts/geist-latin-ext-wght-normal.woff2", "fonts/geist-latin-wght-normal.woff2", "fonts/instrument-serif-latin-400-italic.woff2", "fonts/instrument-serif-latin-ext-400-italic.woff2"];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== C).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

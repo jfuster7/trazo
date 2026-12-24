@@ -159,7 +159,7 @@ function SelBar() {
 // en su sitio definitivo; si el teclado fuera a taparla, lo que se desplaza es la página.
 function seatFor(at) { // at: { n, end } al soltar el botón + entre dos tareas; si no, el primer sitio de la página
   const pg = $$('.page:not([hidden])').pop(), sc = $('.scroll', pg), wr = $('.wrap', sc), list = $('.list', pg), bar = $('.bar', sc);
-  const n = at ? at.n : list || [...wr.children].find(x => !x.matches('header, .find')), prop = at ? (at.end ? 'marginBottom' : 'marginTop') : list ? 'paddingTop' : 'marginTop';
+  const n = at ? at.n : list || [...wr.children].find(x => !x.matches('header, .find')) || wr.lastElementChild, prop = at ? (at.end ? 'marginBottom' : 'marginTop') : list ? 'paddingTop' : 'marginTop';
   const b = n.getBoundingClientRect(), R = (n.closest('.card') || n).getBoundingClientRect(), base = parseFloat(getComputedStyle(n)[prop]) || 0, st = parseFloat(getComputedStyle(wr).paddingTop) || 0;
   return { sc, wr, n, prop, base, y: at && at.end ? b.bottom + 6 : b.top + 6, x: R.left - 4, w: R.width + 8, low: bar ? bar.getBoundingClientRect().bottom - 4 : Math.max(12, st - 8), from: sc.scrollTop, pad: parseFloat(getComputedStyle(wr).paddingBottom) };
 }
@@ -279,9 +279,11 @@ function pickTab(v) {
   UI.tab = v; commit({ anim: false }); const pg = $(`[data-page="${v}"] .wrap`); pg && anim(pg, { opacity: [0, 1], transform: ['translateY(8px)', 'none'] }, { duration: 260 });
 }
 const PAGES = { project: Project, area: Area, search: Search, progress: Progress, gestures: Gestures, backup: Backup, tags: Tags };
+// una pestaña oculta no se vuelve a pintar hasta que se muestra: cada toque responde antes
+const shown = {}, tabView = (id, C) => { const on = UI.tab === id, k = shown[id]; return !on && k && !k.on ? k.v : (shown[id] = { on, v: html`<${C} key=${id} />` }).v; };
 function App() {
   const up = UI.open || UI.sel;
-  return html`<div class="pages"><${Hoy} /><${Proyectos} /><${Ajustes} />${UI.stack.map(s => { const C = PAGES[s.type]; return C ? html`<${C} key=${s.key} k=${s.key} id=${s.id} />` : html`<${ListPage} key=${s.key} k=${s.key} type=${s.type} />`; })}</div>
+  return html`<div class="pages">${tabView('hoy', Hoy)}${tabView('proyectos', Proyectos)}${tabView('ajustes', Ajustes)}${UI.stack.map(s => { const C = PAGES[s.type]; return C ? html`<${C} key=${s.key} k=${s.key} id=${s.id} />` : html`<${ListPage} key=${s.key} k=${s.key} type=${s.type} />`; })}</div>
     <nav class=${'nav' + (up ? ' away' : '')} inert=${up ? true : null}><${Seg} cls="tabs" label="Secciones" value=${UI.tab} onPick=${pickTab} items=${NAV.map(([id, label, d]) => ({ id, label, svg: id === 'ajustes' ? html`<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M10.17 4.62L10.39 1.83L13.61 1.83L13.83 4.62L15.92 5.49L18.05 3.67L20.33 5.95L18.51 8.08L19.38 10.17L22.17 10.39L22.17 13.61L19.38 13.83L18.51 15.92L20.33 18.05L18.05 20.33L15.92 18.51L13.83 19.38L13.61 22.17L10.39 22.17L10.17 19.38L8.08 18.51L5.95 20.33L3.67 18.05L5.49 15.92L4.62 13.83L1.83 13.61L1.83 10.39L4.62 10.17L5.49 8.08L3.67 5.95L5.95 3.67L8.08 5.49zM12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2z" /></svg>` : html`<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d=${d} /></svg>` }))} /><button class=${'fab' + (UI.menu && UI.menu.fab ? ' x' : '')} aria-label="Añadir" onClick=${e => fabTap(e.currentTarget)}><${Ic} n="plus" s=${27} w=${1.9} /></button></nav>
     ${UI.sel ? html`<${SelBar} />` : ''}
     ${UI.card ? html`<${TCard} key=${UI.card.id} c=${UI.card} />` : ''}

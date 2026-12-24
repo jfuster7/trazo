@@ -66,7 +66,7 @@ function repLabel(r) {
     const names = d.length === 1 ? WD[d[0]] : d.map(x => WDs[x].toLowerCase()).join(', ');
     return n === 1 ? `Cada ${names}` : `Cada ${n} semanas, ${names}`;
   }
-  return n === 1 ? `Cada ${U[0]}` : `Cada ${n} ${U[1]}`;
+  const s = n === 1 ? `Cada ${U[0]}` : `Cada ${n} ${U[1]}`; return r.unit === 'month' && r.dom ? s + (r.dom > 30 ? ', el último día' : ', el ' + r.dom) : s;
 }
 
 /* ───────── Momentos del día ───────── */
@@ -127,11 +127,30 @@ function parseText(text, ignored = []) {
     const p = hit(openProjects()); if (p) { patch.project = p.id; return ['project', p.title]; }
     const a = hit(areas()); if (a) { patch.area = a.id; return ['project', a.title]; }
   });
-  eat(rx('(?:cada|todos los) d[ií]as?|a diario'), () => setRep({ every: 1, unit: 'day' }));
-  eat(rx('entre semana|de lunes a viernes'), () => setRep({ every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }));
-  eat(rx(`(?:cada|todos los) (${WDrx})`), m => { const w = wdIdx(m[1]); return setRep({ every: 1, unit: 'week', days: [w] }, nextWd(w, today(), true)); });
-  eat(rx('cada (\\d+|dos|tres|cuatro) (d[ií]as|semanas|meses|años)'), m => setRep({ every: num(m[1]), unit: { d: 'day', s: 'week', m: 'month', a: 'year' }[plain(m[2])[0]] }));
-  eat(rx('cada (semana|mes|año)'), m => setRep({ every: 1, unit: { s: 'week', m: 'month', a: 'year' }[m[1][0].toLowerCase()] }));
+  // Repetir. De lo más concreto a lo más corto; sólo cuenta una regla, y lo que se ha descartado no vuelve a leerse a trozos
+  const off = [], rep = (re, fn) => {
+    if (patch.repeat) return; const m = rest.match(re); if (!m) return; const a = m.index, b = a + m[0].length;
+    if (ignored.includes(plain(m[0]).trim())) { off.push([a, b]); return; } if (!off.some(([x, y]) => a < y && b > x)) eat(re, fn);
+  };
+  const N = '(\\d{1,2}|dos|tres|cuatro|cinco|seis)', EL = '(?:,? (?:y |e )?(?:(?:cada|todos los|los|el|en el|en los) )?(?:d[ií]as? )?|,? )', MES = 'enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre';
+  const monthly = (n, dom) => { if (dom < 1 || dom > 31) return; const T = today(), d = addMonths(T, 0, dom); return setRep({ every: n, unit: 'month', dom }, d < T ? addMonths(T, 1, dom) : d); };
+  const weekly = (n, s) => { const days = [...new Set(plain(s).match(/lunes|martes|miercoles|jueves|viernes|sabado|domingo/g).map(wdIdx))], T = today(), r = { every: n, unit: 'week', days }; return setRep(r, days.includes(D(T).getDay()) ? T : nextDate({ ...r, every: 1 }, T)); };
+  const ADV = { mensualmente: 1, bimestralmente: 2, trimestralmente: 3, semestralmente: 6 }, WL = `(?:${WDrx})s?(?:(?:, ?| y | e |, y )(?:los |el )?(?:${WDrx})s?)*`, UN = '(?! ?(?:d[ií]as?|semanas?|mes(?:es)?|a[ñn]os?|h|horas?|min|minutos?|veces|de (?!cada|todos)|[:/.]\\d))';
+  const MON = `(mensualmente|bimestralmente|trimestralmente|semestralmente|cada mes|todos los meses|una vez al mes|cada ${N} meses)`, mon = s => ADV[plain(s)] || (/^cada (\S+) meses/i.test(s) ? num(s.split(' ')[1]) : 1);
+  rep(rx(`${MON},? (?:el )?[uú]ltimo d[ií]a|(?:el )?[uú]ltimo d[ií]a (?:de cada|del) mes|cada fin de mes|a fin(?:al(?:es)?)? de(?: cada)? mes`), m => monthly(m[1] ? mon(m[1]) : 1, 31));
+  rep(rx(`${MON}${EL}(\\d{1,2})${UN}(?: (?:de cada|del) mes)?`), m => monthly(mon(m[1]), +m[3]));
+  rep(rx(`(?:(?:cada|todos los|los|el) )?(?:d[ií]as? )?(\\d{1,2}),? (?:de cada mes|de todos los meses|de mes|cada mes|todos los meses|mensualmente)`), m => monthly(1, +m[1]));
+  rep(rx(`(?:cada|todos los) (?:d[ií]as? )?(\\d{1,2})${UN}`), m => monthly(1, +m[1]));
+  rep(rx('(?:el )?primer d[ií]a de(?:l| cada) mes|cada principio de mes'), () => monthly(1, 1));
+  rep(rx(`cada (\\d{1,2}) de (${MES})`), m => setRep({ every: 1, unit: 'year' }, mkDate(+m[1], MO.indexOf(plain(m[2])) + 1)));
+  rep(rx('(?:cada|todos los) d[ií]as?|a diario|diariamente'), () => setRep({ every: 1, unit: 'day' }));
+  rep(rx('entre semana|de lunes a viernes|(?:cada|todos los) d[ií]as? laborables?'), () => setRep({ every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }));
+  rep(rx('(?:cada|todos los) fin(?:es)? de semana|los fines de semana'), () => weekly(1, 'sabado domingo'));
+  rep(rx(`(?:cada ${N} semanas|(quincenalmente)|semanalmente|cada semana|todas las semanas),? (?:(?:cada|los|el|todos los) )?(${WL})`), m => weekly(m[1] ? num(m[1]) : m[2] ? 2 : 1, m[3]));
+  rep(rx(`(?:cada|todos los|los) (${WL})`), m => weekly(1, m[1]));
+  rep(rx(`cada ${N} (d[ií]as|semanas|meses|a[ñn]os)`), m => setRep({ every: num(m[1]), unit: { d: 'day', s: 'week', m: 'month', a: 'year' }[plain(m[2])[0]] }));
+  rep(rx('cada (semana|mes|a[ñn]o)|(?:todas las (semana)s|todos los (mes|a[ñn]o)(?:e?s))'), m => setRep({ every: 1, unit: { s: 'week', m: 'month', a: 'year' }[(m[1] || m[2] || m[3])[0].toLowerCase()] }));
+  rep(rx('semanalmente|quincenalmente|mensualmente|bimestralmente|trimestralmente|semestralmente|anualmente'), m => { const w = plain(m[0]); return setRep(ADV[w] ? { every: ADV[w], unit: 'month' } : w[0] === 'a' ? { every: 1, unit: 'year' } : { every: w[0] === 'q' ? 2 : 1, unit: 'week' }); });
   eat(rx(`(?:antes del?|para|l[ií]mite)(?: el)? (${DATErx})`), m => { const d = readDate(m[1]); if (d) { patch.due = d; return ['due', 'Límite ' + relDay(d).toLowerCase()]; } });
   const setTime = (h, mi, part) => {
     h = +h; mi = +(mi || 0); if (h > 23 || mi > 59) return;
