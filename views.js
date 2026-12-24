@@ -18,7 +18,7 @@ function em1(e) {
 }
 const TINT = ['#e4e4e4', '#d8f3dc', '#dedcfb', '#cfd5fb', '#fde2d3', '#fff0b8', '#fbd9e6', '#cdeef2'];
 // un título que al ampliarse saltaría a otra línea se queda a su tamaño, para que las palabras no cambien de sitio
-const snug = el => { const n = (l, p) => Math.round((el.scrollHeight - p) / l), a = n(24, 16); if (a < 2) return; el.classList.add('sm'); if (n(23, 16) >= a) el.classList.remove('sm'); };
+const snug = el => { const n = (l, p) => Math.round((el.scrollHeight - p) / l), a = n(24, 12); if (a < 2) return; el.classList.add('sm'); if (n(23, 12.5) >= a) el.classList.remove('sm'); };
 const fit = el => { if (!el) return; el.style.height = 'auto'; if (!el._sn && el.classList.contains('ed-ti')) { el._sn = 1; snug(el); } el.style.height = el.scrollHeight + 'px'; };
 // las cajas de texto se miden cuando ya están en el documento
 const toFit = new Set(), later = new Set(), fitAll = () => { toFit.forEach(e => e.isConnected && fit(e)); toFit.clear(); const L = [...later]; later.clear(); L.forEach(f => f()); };
@@ -53,13 +53,13 @@ const Switch = ({ on, onFlip, label }) => html`<button class=${'sw-t' + (on ? ' 
 
 /* ───────── Casilla: conserva su forma al completar ───────── */
 // Casilla: el contorno es un trazo, así mide lo mismo en los lados y en las esquinas
-const BW = 2, Box = ({ round }) => html`<i><svg viewBox="0 0 15 15"><rect x=${BW / 2} y=${BW / 2} width=${15 - BW} height=${15 - BW} rx=${round ? 7.5 - BW / 2 : 4.5 - BW / 2} /><path d="M5.5 12.6l4.2 4.2L18.6 7.6" transform="translate(2.25 2.25) scale(.4375)" pathLength="1" /></svg></i>`;
+const BW = 2, BR = 5.25, Box = ({ round }) => html`<i><svg viewBox="0 0 15 15"><rect x=${BW / 2} y=${BW / 2} width=${15 - BW} height=${15 - BW} rx=${round ? 7.5 - BW / 2 : BR - BW / 2} /><path d="M5.5 12.6l4.2 4.2L18.6 7.6" transform="translate(2.25 2.25) scale(.4375)" pathLength="1" /></svg></i>`;
 const Chk = ({ on, onTap, label, cls = '' }) => html`<button class=${'chk ' + cls + (on ? ' on' : '')} role="checkbox" aria-checked=${!!on} aria-label=${label} onClick=${e => { e.stopPropagation(); onTap(); }}><${Box} round=${/round/.test(cls)} /></button>`;
 
 /* ───────── Fila de tarea ───────── */
+const whereOf = t => (S.projects[t.project] || S.areas[t.area] || {}).title || '';
 function metaOf(t, ctx) {
   const m = [], T = today();
-  if (ctx.where) { const p = S.projects[t.project] || S.areas[t.area]; if (p) m.push(html`<span>${p.title}</span>`); }
   if (ctx.date && t.when) m.push(html`<span>${relDay(t.when)}</span>`);
   if (!ctx.date && ctx.day && t.when && t.when < T && !t.done) m.push(html`<span>Desde ${relDay(t.when) === 'Ayer' ? 'ayer' : 'el ' + relDay(t.when).toLowerCase()}</span>`);
   if (t.check && t.check.length) m.push(html`<span class="mi"><${Ic} n="list-checks" s=${13} w=${2} />${t.check.filter(c => c.d).length}/${t.check.length}</span>`);
@@ -70,14 +70,14 @@ function metaOf(t, ctx) {
 function Due({ d, done }) { const n = diffDays(d, today()); return html`<span class=${'due' + (n < 0 && !done ? ' late' : n === 0 && !done ? ' now' : '')}><${Ic} n="flag" s=${13} w=${2} />${n === 0 ? 'Hoy' : relDay(d)}</span>`; }
 function Row({ t, ctx = {}, g = '' }) {
   if (UI.open === t.id && !ctx.ghost && !ctx.trash) return html`<${Editor} key=${t.id} t=${t} g=${g} />`;
-  const em = emojiOf(t), meta = metaOf(t, ctx), sel = UI.sel && UI.sel.has(t.id);
+  const em = emojiOf(t), place = ctx.where ? whereOf(t) : '', meta = metaOf(t, ctx), sel = UI.sel && UI.sel.has(t.id);
   const tap = () => { if (ctx.trash) return trashMenu(t, 'tasks'); if (ctx.ghost) return toast(`Se repite: ${repLabel(t.repeat).toLowerCase()}`); if (UI.sel) { sel ? UI.sel.delete(t.id) : UI.sel.add(t.id); tick(); return commit({ anim: false }); } openTask(t.id); };
   return html`<div class=${'row' + (t.done ? ' done' : '') + (ctx.ghost ? ' ghost' : '') + (sel ? ' sel' : '')} data-id=${t.id} data-k=${ctx.ghost ? null : 'r'} data-fixed=${ctx.trash ? 1 : null}>
     <div class="row-bg" aria-hidden="true"><span class="a-done"><${Ic} n="check" s=${18} w=${2.6} /></span><span class="a-when"><${Ic} n="calendar-days" s=${18} w=${2} /></span><span class="a-trash"><${Ic} n="trash-2" s=${18} w=${2} /></span></div>
     <div class="row-in" onClick=${e => { e.stopPropagation(); tap(); }}>
       ${UI.sel && !ctx.ghost ? html`<span class=${'chk pick' + (sel ? ' on' : '')}><${Box} round /></span>` : ctx.ghost ? html`<span class="chk"><${Ic} n="repeat" s=${15} w=${2} /></span>` : html`<${Chk} on=${t.done} cls=${ctx.round ? 'round' : ''} label=${'Completar ' + t.title} onTap=${() => ctx.trash ? trashMenu(t, 'tasks') : toggleDone(t.id)} />`}
       <div class="tx" role="button" tabindex="0" onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); tap(); } if (e.key === ' ') { e.preventDefault(); toggleDone(t.id); } }}><div class="ti">${em ? html`<span class="emo">${em1(em)}</span>` : ''}<span class="tt">${t.title || 'Sin título'}</span></div>${meta.length ? html`<div class="me">${meta}</div>` : ''}</div>
-      <div class="rt">${t.notes ? html`<${Ic} n="list" s=${13} w=${2} c="hasn" />` : ''}${t.repeat && !ctx.ghost ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${t.time ? html`<span>${t.time}</span>` : ''}${t.due ? html`<${Due} d=${t.due} done=${t.done} />` : ''}</div>
+      <div class="rt">${t.notes ? html`<${Ic} n="list" s=${13} w=${2} c="hasn" />` : ''}${t.repeat && !ctx.ghost ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${t.time ? html`<span>${t.time}</span>` : ''}${t.due ? html`<${Due} d=${t.due} done=${t.done} />` : ''}</div>${place ? html`<span class="ptag" style=${`min-width:min(${place.length * .6 + 1.5}em,72px)`}>${place}</span>` : ''}
       ${ctx.quick && !t.done && !UI.sel ? html`<button class="quick" aria-label=${'Pasar a ' + relDay(ctx.quick, true)} onClick=${e => { e.stopPropagation(); dayPop(ctx.quick); setWhen([t.id], { when: ctx.quick }); }}><${Ic} n="plus" s=${16} w=${2.2} /></button>` : ''}
     </div></div>`;
 }

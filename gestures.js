@@ -53,7 +53,7 @@ const [SNAP, SNAP_T] = springCSS(1, .32);
 const halt = n => { if (!n._an) return; n._an.onfinish = null; n._an.cancel(); n._an = null; n.style.overflow = n.style.clipPath = ''; };
 const clip = (n, kf, end, o, card) => { halt(n); if (card) n.style.clipPath = 'inset(-4px 0 0 round 20px)'; else n.style.overflow = 'hidden'; const a = n._an = anim(n, kf, o); a.onfinish = () => { n._an = null; n.style.overflow = n.style.clipPath = ''; end && end(); }; };
 // casilla, icono y título crecen o encogen cada uno sobre su sitio, sin moverse
-const zoom = (y, open, t) => [['.ed-top .chk > i', '.chk > i', .918, '50% 50%', '50% 50%'], ['.ed-emo:not(.no) > *', '.ti .emo', .935, '50% 50%', '50% 50%'], ['.ed-ti', '.tt', .941, '0 22px', '0 11.5px']].forEach(([e, r, k, oe, or]) => { const x = $(open ? e : r, y); if (!x || e === '.ed-ti' && $('.ed-ti.sm', y.parentNode)) return; x.style.transformOrigin = open ? oe : or; anim(x, { transform: [`scale(${open ? k : 1 / k})`, 'none'] }, t); });
+const zoom = (y, open, t) => [['.ed-top .chk > i', '.chk > i', .918, '50% 50%', '50% 50%'], ['.ed-emo:not(.no) > *', '.ti .emo', .935, '50% 50%', '50% 50%'], ['.ed-ti', '.tt', .941, '0 18px', '0 11.5px']].forEach(([e, r, k, oe, or]) => { const x = $(open ? e : r, y); if (!x || e === '.ed-ti' && $('.ed-ti.sm', y.parentNode)) return; x.style.transformOrigin = open ? oe : or; anim(x, { transform: [`scale(${open ? k : 1 / k})`, 'none'] }, t); });
 // Abrir o cerrar una tarea: es la misma fila, que cambia de alto mientras un contenido se funde con el otro
 function morph(y, n, o) {
   const open = y.classList.contains('open'), h = y._h = y.offsetHeight, m = parseFloat(getComputedStyle(y).marginTop) || 0, t = open ? {} : { easing: SNAP, duration: SNAP_T * 1000 };
