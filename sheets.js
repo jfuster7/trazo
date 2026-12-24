@@ -169,18 +169,23 @@ function seatFor(at) { // at: { n, end } al soltar el botón + entre dos tareas;
   const pg = $$('.page:not([hidden])').pop(), sc = $('.scroll', pg), wr = $('.wrap', sc), list = $('.list', pg), bar = $('.bar', sc);
   const n = at ? at.n : list || [...wr.children].find(x => !x.matches('header, .find')) || wr.lastElementChild, prop = at ? (at.end ? 'marginBottom' : 'marginTop') : list ? 'paddingTop' : 'marginTop';
   const b = n.getBoundingClientRect(), R = (n.closest('.card') || n).getBoundingClientRect(), base = parseFloat(getComputedStyle(n)[prop]) || 0, st = parseFloat(getComputedStyle(wr).paddingTop) || 0;
-  return { pg, sc, wr, n, prop, base, y: at && at.end ? b.bottom + 6 : b.top + 6, x: R.left - 4, w: R.width + 8, low: bar ? bar.getBoundingClientRect().bottom - 4 : Math.max(12, st - 8), from: sc.scrollTop, pad: parseFloat(getComputedStyle(wr).paddingBottom) };
+  return { pg, sc, wr, n, prop, base, y: at && at.end ? b.bottom + 6 : b.top + 6, x: R.left - 4, w: R.width + 8, low: bar ? bar.getBoundingClientRect().bottom - 4 : Math.max(12, st - 8), lim: bar ? bar.getBoundingClientRect().bottom : Math.max(0, st - 20), above: [...[...wr.children].filter(x => !x.contains(n)), ...$$('.main > .seg, .list .row, .list .g-head', wr)].filter(x => x !== n && x.getBoundingClientRect().bottom <= b.top + 1), from: sc.scrollTop };
 }
+const veil = (n, off) => { if (n.hasAttribute('data-off') === off) return; n.toggleAttribute('data-off', off); anim(n, { opacity: off ? [1, 0] : [0, 1] }, { duration: 200, easing: 'ease-out' }); };
 let KB = 0; try { KB = +localStorage.getItem('trazo:kb') || 0; } catch (e) { } // lo que ocupa el teclado, aprendido la última vez
 function sit(c, el, bg, inn) {
   const s = c.seat, vv = window.visualViewport, touch = matchMedia('(pointer: coarse)').matches; let h = 0, known = false;
   const room = () => known ? vv.height + vv.offsetTop - 8 : !touch ? innerHeight - 24 : KB ? innerHeight - KB - 8 : innerHeight * .53; // hasta dónde llega lo visible con el teclado abierto
   // tarjeta, hueco y desplazamiento van a su sitio definitivo a la vez; la página recorre la diferencia en un único movimiento
   const place = extra => slide(s.pg, () => {
-    const top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra))); s.n.style[s.prop] = s.base + h + 18 + 'px'; if (top === s.top) return;
-    s.top = top; el.style.top = top + 'px'; const to = Math.max(0, s.from + s.y - top), miss = to + s.sc.clientHeight - s.sc.scrollHeight;
-    if (miss > 0) s.wr.style.paddingBottom = s.pad + (s.more = (s.more || 0) + miss) + 'px';
-    s.sc.scrollTop = to;
+    let top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra))), to = Math.max(0, s.from + s.y - top); s.n.style[s.prop] = s.base + h + 18 + 'px'; if (top === s.top) return;
+    // si hay que subir la página, lo de arriba sale entero o se queda entero: nada asoma a medias por el borde
+    const now = s.sc.scrollTop, cut = to > s.from && s.above.map(n => n.getBoundingClientRect()).find(r => r.top + now - to < s.lim - 10 && r.bottom + now - to > s.lim + 2);
+    if (cut) { const more = Math.min(Math.ceil(cut.bottom + now - to - s.lim), top - s.low); if (more > 0) { to += more; top -= more; } }
+    // con pocas tareas la página no da para subir tanto: se le da ese alto mínimo mientras la tarjeta está abierta
+    if (to) s.wr.style.minHeight = s.wr._min = Math.ceil(to + s.sc.clientHeight - (s.wr.getBoundingClientRect().top - s.sc.getBoundingClientRect().top + now)) + 'px';
+    s.sc.scrollTop = to; s.top = top + Math.max(0, Math.round(to - s.sc.scrollTop)); el.style.top = s.top + 'px'; // la tarjeta va siempre pegada a su hueco
+    s.above.forEach(n => veil(n, s.sc.scrollTop > s.from && n.getBoundingClientRect().bottom <= s.lim + 2)); // lo que ha salido no se queda debajo del reloj
   });
   Object.assign(el.style, { left: s.x + 'px', right: 'auto', width: s.w + 'px', maxWidth: 'none', margin: 0 }); h = el.offsetHeight;
   place(46); // sitio de sobra para una línea de etiquetas
@@ -191,7 +196,7 @@ function sit(c, el, bg, inn) {
   return () => { ro.disconnect(); vv && vv.removeEventListener('resize', view); };
 }
 function unseat(c) { // el hueco se cierra y la tarea guardada aparece ya en su lugar
-  const s = c.seat; slide(s.pg, () => { const now = s.sc.scrollTop; s.n.style[s.prop] = s.wr.style.paddingBottom = ''; if (c.put) c.put(); commit({ anim: false }); s.sc.scrollTop = c.put ? Math.min(now, s.from) : s.from; });
+  const s = c.seat; s.above.forEach(n => veil(n, false)); slide(s.pg, () => { const now = s.sc.scrollTop; s.n.style[s.prop] = s.wr._min = s.wr.style.minHeight = ''; if (c.put) c.put(); commit({ anim: false }); s.sc.scrollTop = c.put ? Math.min(now, s.from) : s.from; });
 }
 
 /* ───────── Tarjeta superior: siempre por encima del teclado ───────── */

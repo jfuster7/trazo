@@ -100,9 +100,9 @@ function animate(snap) {
 function slide(pg, change) {
   const top = n => n.getBoundingClientRect().top, wrap = $('.wrap', pg), kids = () => [...wrap.children], inner = () => $$('.list .row, .list .g-head, .list .d-head, .list .empty', pg), was = new Map(), hs = new Map();
   [...kids(), ...inner()].forEach(n => was.set(n, top(n))); kids().forEach(n => hs.set(n, n.offsetHeight));
-  [...was.keys()].forEach(n => { (n._sl || []).forEach(a => a.cancel()); n._sl = []; }); clearTimeout(wrap._mh); wrap.style.minHeight = ''; change();
+  [...was.keys()].forEach(n => { (n._sl || []).forEach(a => a.cancel()); n._sl = []; }); clearTimeout(wrap._mh); wrap.style.minHeight = wrap._min || ''; change();
   const T = { easing: SNAP, duration: SNAP_T * 1000 }, go = (n, kf, o = T) => (n._sl = n._sl || []).push(anim(n, kf, o)), K = kids(), at = new Map([...K, ...inner()].map(n => [n, top(n)])), base = new Map(); let grown = 0;
-  wrap.style.minHeight = wrap.offsetHeight + 'px'; wrap._mh = setTimeout(() => { wrap.style.minHeight = ''; }, T.duration + 60); // la página no encoge a mitad de camino: el desplazamiento no salta
+  wrap.style.minHeight = wrap.offsetHeight + 'px'; wrap._mh = setTimeout(() => { wrap.style.minHeight = wrap._min || ''; }, T.duration + 60); // la página no encoge a mitad de camino: el desplazamiento no salta
   K.forEach(n => {
     if (!was.has(n)) return go(n, { opacity: [0, 1] }, { duration: 220, easing: 'ease-out' });
     const d = was.get(n) - at.get(n) - grown, h = n.offsetHeight, h0 = hs.get(n); base.set(n, d); if (Math.abs(d) > .5) go(n, { transform: [`translateY(${d}px)`, 'none'] });
