@@ -218,7 +218,7 @@ function PCard({ p }) {
     <button class="pc-ft" onClick=${() => push('project', p.id)}><span>${!g.total ? 'Sin tareas todavía' : !g.left ? 'Todo hecho' : `${g.done} de ${g.total} hechas`}</span><b>Abrir<${Ic} n="arrow-right" s=${17} w=${2} /></b></button></article>`;
 }
 const PRow = ({ p, sub }) => { const g = progress(p.id); return html`<button class=${'li' + (sub ? ' sub' : '')} key=${p.id} onClick=${() => push('project', p.id)}><${Ring} n=${g.total} done=${g.done} size=${28} label=${`${g.left} pendientes`} /><span class="grow"><span class="emo">${em1(icoOf(p))}</span>${p.title || 'Sin título'}</span>${p.due ? html`<small class=${p.due < today() ? 'late' : ''}>${relDay(p.due)}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; };
-const LISTS = [['inbox', 'Entrada', 'inbox'], ['upcoming', 'Próximas', 'calendar-clock'], ['anytime', 'Cualquier momento', 'layers'], ['someday', 'Algún día', 'archive'], ['log', 'Registro', 'book-check']];
+const LISTS = [['inbox', 'Entrada', 'l-inbox'], ['upcoming', 'Programadas', 'l-plan'], ['anytime', 'Cualquier momento', 'l-any'], ['someday', 'Algún día', 'l-some'], ['log', 'Registro', 'l-log']];
 const Projs = ({ L }) => S.settings.cards ? L.map(p => html`<${PCard} key=${p.id} p=${p} />`) : html`<div class="card lst">${L.map(p => html`<${PRow} key=${p.id} p=${p} />`)}</div>`;
 const ACard = ({ a, n }) => html`<button class="card ac" key=${a.id} onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><b>${a.title}</b><small>${n ? plural(n, 'proyecto', 'proyectos') : 'Sin proyectos'}</small></button>`;
 function ARow({ a, L }) {
@@ -229,7 +229,7 @@ function Proyectos() {
   const ps = openProjects(), as = areas(), free = ps.filter(p => !p.area || !S.areas[p.area]), cards = S.settings.cards, of = a => ps.filter(p => p.area === a.id), q = findQ('proyectos');
   return html`<${Page} id="proyectos" hidden=${UI.tab !== 'proyectos'} pull>
     <header class="hi"><div><h1>Proyectos</h1></div><div class="hi-r"><button class="sq" aria-label=${cards ? 'Ver como lista' : 'Ver como tarjetas'} onClick=${() => setPref({ cards: !cards })}><${Ic} n=${cards ? 'list' : 'layout-grid'} s=${17} w=${2.1} /></button></div><${Find} tab="proyectos" s=${17} /></header>
-    ${q ? html`<${Results} q=${q} go=${push} />` : html`<div class="card lst">${LISTS.map(([k, l, i]) => { const n = k === 'log' ? 0 : Q[k]().filter(t => !t.done).length; return html`<button class="li" key=${k} onClick=${() => push(k)}><${Ic} n=${i} s=${21} w=${1.8} c=${'c-' + k} /><span class="grow">${l}</span>${n ? html`<small>${n}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; })}</div>
+    ${q ? html`<${Results} q=${q} go=${push} />` : html`<div class="card lst fix">${LISTS.map(([k, l, i]) => { const n = k === 'log' ? 0 : Q[k]().filter(t => !t.done).length; return html`<button class="li" key=${k} onClick=${() => push(k)}><${Ic} n=${i} s=${21} w=${1.8} c=${'c-' + k} /><span class="grow">${l}</span>${n ? html`<small>${n}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; })}</div>
     ${free.length ? html`<${Projs} L=${free} />` : ''}
     ${!as.length ? '' : cards ? html`<div class="acs">${as.map(a => html`<${ACard} key=${a.id} a=${a} n=${of(a).length} />`)}</div>` : html`<div class="card lst">${as.map(a => html`<${ARow} key=${a.id} a=${a} L=${of(a)} />`)}</div>`}`}
   <//>`;
