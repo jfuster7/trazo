@@ -24,8 +24,7 @@ m1=q[0]['body']
 # la fila del dispositivo no se cuela en la app ni estorba al widget
 sync(); ok('la fila del dispositivo no es una tarea',E("all('tasks').length")==2 and E('SY.pending().length')==0)
 # cambiar la hora desde la tarjeta
-E("pickTab('hoy')"); t(400); E("openTask('a1')") if E('W===today()') else E("(push('project','p1'),openTask('a1'))"); t(500); E("pickWhen(['a1'])"); t(600); p.locator('.pop .rem').scroll_into_view_if_needed(); t(300); p.screenshot(path='/tmp/a3.png')
-ok('la tarjeta ofrece cuándo avisar',p.locator('.rem [data-v]').count()==4 and p.locator('.rem .tb').count()==0); bx=p.locator('.rem [data-v="10"]').bounding_box(); p.touchscreen.tap(bx['x']+bx['width']/2,bx['y']+bx['height']/2); t(300); p.locator('.pop-x').click(); t(700); ok('se guarda',E('S.tasks.a1.rem')==10); p.screenshot(path='/tmp/a4.png'); E('closeTask()'); sync()
+E("pickTab('hoy')"); t(400); E("openTask('a1')") if E('W===today()') else E("(push('project','p1'),openTask('a1'))"); t(500); E("pickWhen(['a1'])"); t(600); p.screenshot(path='/tmp/a3.png'); L2=p.locator('.tiles > button').first; ok('la tarjeta ofrece el aviso',L2.inner_text()=='A la hora'); L2.click(); t(600); ok('con sus opciones',p.locator('.pop-b .li').count()==5 and p.locator('.pop .act').count()==0); p.locator('.pop-b .li',has_text='10 min').click(); t(800); p.locator('.pop-x').click(); t(700); ok('se guarda',E('S.tasks.a1.rem')==10); p.screenshot(path='/tmp/a4.png'); E('closeTask()'); sync()
 q=av()['cola']; ok('10 minutos antes',len(q)==2 and q[1]['body']['at']==at-600000,[x['body'] for x in q]); m2=q[1]['body']
 n=len(av()['cola']); E("editTask('a1',{title:'Llamar a obra 🏗️'},true)"); sync(); ok('cambiar el título no programa otro',len(av()['cola'])==n)
 ok('el aviso antiguo ya no suena',av({'entrega':m1})['r']=='cambió' and not av()['avisos'])

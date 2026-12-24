@@ -260,7 +260,7 @@ function Project({ id, k }) {
       ${top.length || !hs.length && !op.length ? html`<div class="grp" data-k="g" key="top">${top.length ? Rows(top, ctx, '') : html`<${Empty} full=${g.total > 0} big=${g.total ? 'Todo hecho' : 'Un proyecto por empezar'} small=${g.total ? 'Puedes completarlo desde el menú.' : 'Pulsa + para añadir la primera tarea.'} />`}</div>` : ''}
       ${hs.map(x => html`<${Group} key=${x.id} k=${'h-' + x.id} title=${head(x)} group=${x.id} rows=${Rows(op.filter(t => t.heading === x.id), ctx, x.id)} extra=${html`<button class="g-m" aria-label=${'Opciones de ' + x.title} onClick=${e => headingMenu(p, x, e.currentTarget)}><${Ic} n="ellipsis" s=${18} w=${2} /></button>`} />`)}
     </div></div>
-    ${dn.length ? html`<div class="card main np"><div class="list" data-view=${id + 'dn'}><${Group} k=${'dn-' + id} title=${plural(dn.length, 'completada', 'completadas')} rows=${Rows(dn, {})} /></div></div>` : ''}
+    ${dn.length ? html`<div class=${'main np dn' + (top.length || !hs.length ? ' fl' : '')}><div class="list" data-view=${id + 'dn'}><${Group} k=${'dn-' + id} title=${plural(dn.length, 'completada', 'completadas')} rows=${Rows(dn, {})} /></div></div>` : ''}
   <//>`;
 }
 function addHeading(id) { const n = { id: uid(), title: '' }; S.projects[id] = { ...S.projects[id], headings: [...(S.projects[id].headings || []), n] }; UI.edit = n.id; commit(); }

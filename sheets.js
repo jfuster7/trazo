@@ -31,39 +31,49 @@ function Cal({ value, onPick }) {
 }
 
 /* ───────── ¿Cuándo? Tarjeta emergente ───────── */
-const PopHead = ({ title, close, ok }) => html`<div class="pop-h"><h2>${title}</h2><button class=${'pop-x' + (ok ? ' ok' : '')} aria-label=${ok ? 'Listo' : 'Cerrar'} onClick=${close}><${Ic} n=${ok ? 'check' : 'x'} s=${19} w=${2.2} /></button></div>`;
-const PopRow = ({ icon, c, label, on, onTap }) => html`<button class="li" aria-pressed=${!!on} onClick=${() => { tick(); onTap(); }}><${Ic} n=${icon} s=${22} w=${1.8} c=${'c-' + c} /><span class="grow">${label}</span>${on ? html`<${Ic} n="check" s=${19} w=${2.4} />` : ''}</button>`;
+const PopHead = ({ title, close, ok, left }) => html`<div class="pop-h"><div>${left || ''}</div><h2>${title}</h2><button class=${'pop-x' + (ok ? ' ok' : '')} aria-label=${ok ? 'Listo' : 'Cerrar'} onClick=${close}><${Ic} n=${ok ? 'check' : 'x'} s=${19} w=${2.2} /></button></div>`;
+const PopRow = ({ icon, c, label, on, onTap }) => html`<button class="li" aria-pressed=${!!on} onClick=${() => { tick(); onTap(); }}>${icon ? html`<${Ic} n=${icon} s=${22} w=${1.8} c=${'c-' + c} />` : ''}<span class="grow">${label}</span>${on ? html`<${Ic} n="check" s=${19} w=${2.4} />` : ''}</button>`;
 function whenSheet(init, done, title = '¿Cuándo?') {
   const v = { when: init.when || null, some: !!init.some, slot: init.slot || '', time: init.time || null, repeat: init.repeat || null, rem: init.rem || 0 }, was = JSON.stringify(v);
   return openSheet({ pop: 1, title, v, body: WhenBody, onClose: () => { if (JSON.stringify(v) !== was) done({ ...v }); } });
 }
 function pickWhen(ids) { const t = S.tasks[ids[0]]; if (t) whenSheet(ids.length > 1 ? {} : t, v => { if (UI.sel) UI.sel = null; setWhen(ids, v); }, ids.length > 1 ? plural(ids.length, 'tarea', 'tareas') : undefined); }
-// Elegir un día cierra la tarjeta; si antes se ha tocado momento, hora o repetición, espera al ✓
+// Elegir un día cierra la tarjeta; si antes se ha tocado la hora, la repetición o el aviso, espera al ✓.
+// Lo que no es el día vive detrás de un botón y se abre en la misma tarjeta, una cosa cada vez
+const AVISO = [[0, 'A la hora'], [10, '10 min antes'], [30, '30 min antes'], [60, '1 h antes'], [-1, 'Sin aviso']];
 function WhenBody({ s, close }) {
-  const [, re] = useState(0), box = useRef(), v = s.v, T = today(), set = p => { Object.assign(v, p); re(x => x + 1); }, more = p => { s.more = 1; set(p); }, day = p => { set(p); if (!s.more) setTimeout(close, 170); };
-  const r = v.repeat, wd = D(v.when || T).getDay(), dom = D(v.when || T).getDate(), [open, setOpen] = useState(!!r), [own, setOwn] = useState(false);
-  const down = () => setTimeout(() => box.current && box.current.scrollTo({ top: 9999, behavior: RM.matches ? 'instant' : 'smooth' }), 30);
-  const base = [['No', null], ['Cada día', { every: 1, unit: 'day' }], ['Laborables', { every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }], ['Cada ' + WD[wd], { every: 1, unit: 'week', days: [wd] }], ['Cada mes', { every: 1, unit: 'month', dom }], ['Cada año', { every: 1, unit: 'year' }]];
-  const same = x => JSON.stringify({ ...x, after: undefined }) === JSON.stringify({ ...r, after: undefined }), std = !r || base.some(b => b[1] && same(b[1]));
+  const [, re] = useState(0), [view, setView] = useState('day'), box = useRef(), was = useRef(null), v = s.v, T = today(), set = p => { Object.assign(v, p); re(x => x + 1); }, more = p => { s.more = 1; set(p); }, day = p => { set(p); if (!s.more) setTimeout(close, 170); };
+  const r = v.repeat, wd = D(v.when || T).getDay(), dom = D(v.when || T).getDate(), eve = v.slot === 'eve', now = v.when === T;
+  const base = [['No se repite', null], ['Cada día', { every: 1, unit: 'day' }], ['Laborables', { every: 1, unit: 'week', days: [1, 2, 3, 4, 5] }], ['Cada ' + WD[wd], { every: 1, unit: 'week', days: [wd] }], ['Cada mes', { every: 1, unit: 'month', dom }], ['Cada año', { every: 1, unit: 'year' }]];
+  const same = x => JSON.stringify({ ...x, after: undefined }) === JSON.stringify({ ...r, after: undefined }), std = base.find(b => r ? b[1] && same(b[1]) : !b[1]);
   const setR = x => more({ repeat: x && r && r.after ? { ...x, after: true } : x, ...(x && !v.when ? { when: x.days && !x.days.includes(D(T).getDay()) ? nextDate(x, T) : T, some: false } : {}) });
-  const custom = own || !std, U = [['day', 'días'], ['week', 'semanas'], ['month', 'meses'], ['year', 'años']], eve = v.slot === 'eve', now = v.when === T;
-  return html`<${PopHead} title=${s.title} close=${close} ok=${s.more} /><div class="pop-b" ref=${box}>
+  const go = to => { const e = s.el; was.current = [e.offsetHeight, ['day', 'rep', 'own', 'al'].indexOf(to) > ['day', 'rep', 'own', 'al'].indexOf(view) ? 1 : -1]; setView(to); }, pick = fn => { fn(); setTimeout(() => go('day'), 170); };
+  useLayoutEffect(() => { // la tarjeta cambia de alto y el contenido entra desde su lado, a la vez
+    if (!was.current) return; const [h, dir] = was.current, e = s.el; was.current = null; e._h && e._h.cancel();
+    e._h = anim(e, { height: [h + 'px', e.offsetHeight + 'px'] }, { duration: SNAP_T * 1000, easing: SNAP }); anim(box.current, { opacity: [0, 1], transform: [`translateX(${dir * 26}px)`, 'none'] }, { duration: SNAP_T * 1000, easing: SNAP });
+  }, [view]);
+  const back = to => html`<button class="pop-x bk" aria-label="Volver" onClick=${() => go(to)}><${Ic} n="chevron-left" s=${20} w=${2.2} /></button>`, U = [['day', 'días'], ['week', 'semanas'], ['month', 'meses'], ['year', 'años']];
+  const after = r ? html`<div class="li pl"><span class="grow">Contar desde que la completo</span><${Switch} on=${r.after} label="Contar desde que la completo" onFlip=${x => more({ repeat: { ...r, after: x || undefined } })} /></div>` : '';
+  if (view === 'rep') return html`<${PopHead} title="Repetir" close=${close} ok=${s.more} left=${back('day')} /><div class="pop-b" key="rep" ref=${box}>
+    ${base.map(([l, x]) => html`<${PopRow} key=${l} label=${l} on=${std && std[0] === l} onTap=${() => pick(() => setR(x))} />`)}
+    <${PopRow} label=${std ? 'Personalizada…' : repLabel(r)} on=${!std} onTap=${() => { if (!r) setR({ every: 2, unit: 'week', days: [wd] }); go('own'); }} />${after}</div>`;
+  if (view === 'own' && r) return html`<${PopHead} title="Personalizada" close=${close} ok=${s.more} left=${back('rep')} /><div class="pop-b" key="own" ref=${box}>
+    <div class="stp"><span>Cada</span><button aria-label="Menos" onClick=${() => setR({ ...r, every: Math.max(1, r.every - 1) })}>−</button><b>${r.every}</b><button aria-label="Más" onClick=${() => setR({ ...r, every: Math.min(99, r.every + 1) })}>+</button></div><${Seg} cls="fill nt" label="Unidad" value=${r.unit} onPick=${u => u !== r.unit && setR({ every: r.every, unit: u, ...(u === 'week' ? { days: [wd] } : {}), ...(u === 'month' ? { dom } : {}) })} items=${U.map(([id, label]) => ({ id, label, svg: ' ' }))} />
+    ${r.unit === 'week' ? html`<div class="wds">${weekdayOrder().map(d => html`<button key=${d} aria-pressed=${(r.days || []).includes(d)} class=${(r.days || []).includes(d) ? 'on' : ''} aria-label=${WD[d]} onClick=${() => { const L = (r.days || []).includes(d) ? r.days.filter(x => x !== d) : [...(r.days || []), d]; if (L.length) setR({ ...r, days: L }); }}>${WDs[d][0]}</button>`)}</div>` : ''}${after}</div>`;
+  if (view === 'al') return html`<${PopHead} title="Aviso" close=${close} ok=${s.more} left=${back('day')} /><div class="pop-b" key="al" ref=${box}>
+    ${AVISO.map(([n, l]) => html`<${PopRow} key=${n} label=${l} on=${v.rem === n} onTap=${() => pick(() => n !== v.rem && more({ rem: n }))} />`)}${AV.on() ? '' : html`<button class="tb act" onClick=${() => AV.enable().then(() => re(x => x + 1))}><${Ic} n="bell" s=${16} w=${2} />Activar los avisos</button>`}</div>`;
+  const tile = (icon, on, label, tap) => html`<button class=${on ? 'set' : ''} onClick=${tap}><${Ic} n=${icon} s=${19} w=${1.9} /><span>${label}</span></button>`;
+  return html`<${PopHead} title=${s.title} close=${close} ok=${s.more} left=${v.when || v.some ? html`<button class="rm" onClick=${() => { Object.assign(v, { when: null, some: false, slot: '', time: null, repeat: null }); close(); }}>Quitar</button>` : ''} /><div class="pop-b" key="day" ref=${box}>
     <${PopRow} icon="l-star" c="star" label="Hoy" on=${now && !eve} onTap=${() => day({ when: T, some: false, ...(eve ? { slot: '', time: null } : {}) })} />
     <${PopRow} icon="l-moon" c="moon" label="Esta noche" on=${now && eve} onTap=${() => day({ when: T, some: false, slot: 'eve', ...(v.time && slotOf(v.time) !== 'eve' ? { time: null } : {}) })} />
-    <${Cal} value=${v.when} onPick=${d => day({ when: d, some: false })} />
+    <${Cal} value=${v.when} onPick=${d => day({ when: d, some: false, ...(now && eve && d !== T && !v.time ? { slot: '' } : {}) })} />
     <${PopRow} icon="l-some" c="someday" label="Algún día" on=${v.some} onTap=${() => day({ when: null, some: true, time: null, slot: '', repeat: null })} />
-    <${Seg} cls="fill nt" label="Momento del día" value=${v.slot || 'x'} onPick=${k => { k = k === 'x' ? '' : k; if (k === v.slot) return; more({ slot: k, when: v.when || T, some: false, ...(v.time && slotOf(v.time) !== k ? { time: null } : {}) }); }} items=${SLOTS.map(x => ({ id: x.id || 'x', label: x.id ? x.short : 'Día', svg: ' ' }))} />
-    <div class="two"><label class=${v.time ? 'set' : ''} for="w-time"><${Ic} n="clock" s=${17} w=${2} /><span>${v.time || 'Hora'}</span>${v.time ? html`<button class="clr" aria-label="Quitar hora" onClick=${e => { e.preventDefault(); more({ time: null }); }}><${Ic} n="x" s=${14} w=${2.4} /></button>` : ''}<input id="w-time" type="time" aria-label="Hora" onClick=${e => { try { e.target.showPicker(); } catch (_) { } }} value=${v.time || ''} onInput=${e => { const t = e.target.value; if (t) more({ time: t, slot: slotOf(t), when: v.when || T, some: false }); }} /></label>
-      <button class=${r ? 'set' : ''} aria-expanded=${open} onClick=${() => { setOpen(!open); open || down(); }}><${Ic} n="repeat" s=${17} w=${2} /><span>${r ? repLabel(r) : 'Repetir'}</span></button></div>
-      ${AVISOS && v.time ? html`<div class="rem"><${Seg} cls="fill nt" label="Aviso" value=${String(v.rem)} onPick=${k => +k !== v.rem && more({ rem: +k })} items=${[['-1', 'Sin aviso'], ['0', 'A la hora'], ['10', '10 min'], ['60', '1 h']].map(([id, label]) => ({ id, label, svg: ' ' }))} />${v.rem >= 0 && !AV.on() ? html`<button class="tb" onClick=${() => AV.enable().then(() => re(x => x + 1))}><${Ic} n="bell" s=${15} w=${2} />Activar los avisos</button>` : ''}</div>` : ''}
-      ${open ? html`<div class="rep"><div class="chips">${base.map(([l, x]) => html`<button key=${l} class=${'chip' + (!custom && (x ? r && same(x) : !r) ? ' on' : '')} onClick=${() => { setOwn(false); setR(x); }}>${l}</button>`)}<button class=${'chip' + (custom ? ' on' : '')} onClick=${() => { setOwn(true); if (!r) setR({ every: 2, unit: 'week', days: [wd] }); down(); }}>Otra…</button></div>
-        ${custom && r ? html`<div class="stp"><span>Cada</span><button aria-label="Menos" onClick=${() => setR({ ...r, every: Math.max(1, r.every - 1) })}>−</button><b>${r.every}</b><button aria-label="Más" onClick=${() => setR({ ...r, every: Math.min(99, r.every + 1) })}>+</button></div><${Seg} cls="fill nt" label="Unidad" value=${r.unit} onPick=${u => u !== r.unit && setR({ every: r.every, unit: u, ...(u === 'week' ? { days: [wd] } : {}), ...(u === 'month' ? { dom } : {}) })} items=${U.map(([id, label]) => ({ id, label, svg: ' ' }))} />
-          ${r.unit === 'week' ? html`<div class="wds">${weekdayOrder().map(d => html`<button key=${d} aria-pressed=${(r.days || []).includes(d)} class=${(r.days || []).includes(d) ? 'on' : ''} aria-label=${WD[d]} onClick=${() => { const L = (r.days || []).includes(d) ? r.days.filter(x => x !== d) : [...(r.days || []), d]; if (L.length) setR({ ...r, days: L }); }}>${WDs[d][0]}</button>`)}</div>` : ''}` : ''}
-        ${r ? html`<div class="li pl"><span class="grow">Contar desde que la completo</span><${Switch} on=${r.after} label="Contar desde que la completo" onFlip=${x => more({ repeat: { ...r, after: x || undefined } })} /></div>` : ''}</div>` : ''}
-    ${v.when || v.some ? html`<button class="rm" onClick=${() => { Object.assign(v, { when: null, some: false, slot: '', time: null, repeat: null }); close(); }}>Quitar fecha</button>` : ''}</div>`;
+    <div class="tiles"><label class=${v.time ? 'set' : ''} for="w-time"><${Ic} n="clock" s=${19} w=${1.9} /><span>${v.time || 'Hora'}</span><input id="w-time" type="time" aria-label="Hora" onClick=${e => { try { e.target.showPicker(); } catch (_) { } }} value=${v.time || ''} onInput=${e => { const t = e.target.value; if (t) more({ time: t, slot: slotOf(t), when: v.when || T, some: false }); else if (v.time) more({ time: null, slot: '' }); }} />${v.time ? html`<button class="clr" aria-label="Quitar hora" onClick=${e => { e.preventDefault(); e.stopPropagation(); more({ time: null, slot: '' }); }}><${Ic} n="x" s=${12} w=${2.8} /></button>` : ''}</label>
+      ${AVISOS && v.time ? tile('bell', v.rem >= 0, (AVISO.find(x => x[0] === v.rem) || [0, remOf(v.rem)])[1], () => go('al')) : ''}
+      ${tile('repeat', !!r, r ? (std ? std[0] : repLabel(r)) : 'Repetir', () => go('rep'))}</div></div>`;
 }
 function pickDue(val, done) {
-  const v = { d: val || null }; openSheet({ pop: 1, title: 'Fecha límite', onClose: () => { if (v.d !== (val || null)) done(v.d); }, body: ({ s, close }) => { const [, re] = useState(0), T = today(), set = d => { v.d = d; re(x => x + 1); setTimeout(close, 170); }; return html`<${PopHead} title=${s.title} close=${close} /><div class="pop-b"><${PopRow} icon="l-star" c="star" label="Hoy" on=${v.d === T} onTap=${() => set(T)} /><${PopRow} icon="l-plan" c="upcoming" label="Mañana" on=${v.d === addDays(T, 1)} onTap=${() => set(addDays(T, 1))} /><${Cal} value=${v.d} onPick=${set} />${val ? html`<button class="rm" onClick=${() => { v.d = null; close(); }}>Quitar fecha límite</button>` : ''}</div>`; } });
+  const v = { d: val || null }; openSheet({ pop: 1, title: 'Fecha límite', onClose: () => { if (v.d !== (val || null)) done(v.d); }, body: ({ s, close }) => { const [, re] = useState(0), T = today(), set = d => { v.d = d; re(x => x + 1); setTimeout(close, 170); }; return html`<${PopHead} title=${s.title} close=${close} left=${val ? html`<button class="rm" onClick=${() => { v.d = null; close(); }}>Quitar</button>` : ''} /><div class="pop-b"><${PopRow} icon="l-star" c="star" label="Hoy" on=${v.d === T} onTap=${() => set(T)} /><${PopRow} icon="l-plan" c="upcoming" label="Mañana" on=${v.d === addDays(T, 1)} onTap=${() => set(addDays(T, 1))} /><${Cal} value=${v.d} onPick=${set} /></div>`; } });
 }
 
 /* ───────── Mover, etiquetas, emoji ───────── */
@@ -136,7 +146,7 @@ const closeMenu = () => { UI.menu = null; commit({ anim: false }); };
 function Menu() {
   const ref = useRef(), m = UI.menu;
   useLayoutEffect(() => { const e = ref.current, W = innerWidth, H = innerHeight, w = e.offsetWidth, hh = e.offsetHeight, up = m.b.bottom + hh + 16 > H, x = clamp(m.b.width > 200 ? m.b.left + 28 : m.b.right - w, 12, W - w - 12), y = up ? Math.max(12, m.b.top - hh - 8) : m.b.bottom + 8; e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.transformOrigin = `${clamp((m.b.width > 200 ? m.b.left + 60 : m.b.left + m.b.width / 2) - x, 10, w - 10)}px ${up ? '100%' : '0'}`; anim(e, { opacity: [0, 1], transform: ['scale(.7)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 900 }); const f = $('button', e); f && f.focus({ preventScroll: true }); }, []);
-  return html`<div class="layer top"><div class="scrim clear" onPointerDown=${e => { e.preventDefault(); hush(); closeMenu(); }}></div><div class="menu" role="menu" ref=${ref}>${m.items.map(i => html`<button role="menuitem" class=${i.danger ? 'danger' : ''} onClick=${() => { UI.menu = null; commit({ anim: false }); i.fn(); }}>${i.label}<${Ic} n=${i.icon} s=${18} w=${1.8} /></button>`)}</div></div>`;
+  return html`<div class="layer top"><div class="scrim clear" onPointerDown=${e => { e.preventDefault(); hush(); closeMenu(); }}></div><div class="menu" role="menu" ref=${ref}>${m.items.map(i => html`<button role="menuitem" class=${i.danger ? 'danger' : ''} onClick=${() => { UI.menu = null; commit({ anim: false }); i.fn(); }}><${Ic} n=${i.icon} s=${19} w=${1.8} />${i.label}</button>`)}</div></div>`;
 }
 function openRowMenu(id, el) {
   const t = S.tasks[id]; if (!t) return; const T = today(), isT = t.when && t.when <= T;
@@ -175,10 +185,10 @@ const veil = (n, off) => { if (n.hasAttribute('data-off') === off) return; n.tog
 let KB = 0; try { KB = +localStorage.getItem('trazo:kb') || 0; } catch (e) { } // lo que ocupa el teclado, aprendido la última vez
 function sit(c, el, bg, inn) {
   const s = c.seat, vv = window.visualViewport, touch = matchMedia('(pointer: coarse)').matches; let h = 0, known = false;
-  const room = () => known ? vv.height + vv.offsetTop - 8 : !touch ? innerHeight - 24 : KB ? innerHeight - KB - 8 : innerHeight * .53; // hasta dónde llega lo visible con el teclado abierto
+  const room = () => known ? vv.height + vv.offsetTop - 4 : !touch ? innerHeight - 24 : KB ? innerHeight - KB - 4 : innerHeight * .53; // hasta dónde llega lo visible con el teclado abierto
   // tarjeta, hueco y desplazamiento van a su sitio definitivo a la vez; la página recorre la diferencia en un único movimiento
   const place = extra => slide(s.pg, () => {
-    let top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra))), to = Math.max(0, s.from + s.y - top); s.n.style[s.prop] = s.base + h + 18 + 'px'; if (top === s.top) return;
+    let top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra + 2))), to = Math.max(0, s.from + s.y - top); s.n.style[s.prop] = s.base + h + 18 + 'px'; if (top === s.top) return;
     // si hay que subir la página, lo de arriba sale entero o se queda entero: nada asoma a medias por el borde
     const now = s.sc.scrollTop, cut = to > s.from && s.above.map(n => n.getBoundingClientRect()).find(r => r.top + now - to < s.lim - 10 && r.bottom + now - to > s.lim + 2);
     if (cut) { const more = Math.min(Math.ceil(cut.bottom + now - to - s.lim), top - s.low); if (more > 0) { to += more; top -= more; } }
@@ -187,10 +197,16 @@ function sit(c, el, bg, inn) {
     s.sc.scrollTop = to; s.top = top + Math.max(0, Math.round(to - s.sc.scrollTop)); el.style.top = s.top + 'px'; // la tarjeta va siempre pegada a su hueco
     s.above.forEach(n => veil(n, s.sc.scrollTop > s.from && n.getBoundingClientRect().bottom <= s.lim + 2)); // lo que ha salido no se queda debajo del reloj
   });
+  // la tarjeta se queda donde nace y lo de arriba, a la vista: si notas o título crecen hasta el teclado, se desplazan por dentro
+  const fitIn = () => {
+    const f = $$('textarea', el).reverse(); f.forEach(n => { n.style.maxHeight = ''; }); let over = s.y + el.offsetHeight - room(); if (over <= 0) return;
+    const L = f.map(n => [n, n.offsetHeight, parseFloat(getComputedStyle(n).lineHeight) * (n.id === 'q-title' ? 1 : 2) + 20]), can = L.reduce((x, [, a, b]) => x + Math.max(0, a - b), 0); if (over > can) return; // no hay sitio ni recogida: se mueve la página
+    L.forEach(([n, a, b]) => { const c = Math.min(over, Math.max(0, a - b)); if (c > 0) { n.style.maxHeight = a - c + 'px'; over -= c; if (n === document.activeElement && n.selectionEnd === n.value.length) n.scrollTop = n.scrollHeight; } });
+  };
   Object.assign(el.style, { left: s.x + 'px', right: 'auto', width: s.w + 'px', maxWidth: 'none', margin: 0 }); h = el.offsetHeight;
-  place(46); // sitio de sobra para una línea de etiquetas
-  const grow = () => { const n = el.offsetHeight; if (n === h) return; h = n; place(0); };
-  const view = () => { known = vv.height < innerHeight - 120; if (!known) return; const k = Math.round(innerHeight - vv.height - vv.offsetTop); if (k !== KB) { KB = k; try { localStorage.setItem('trazo:kb', k); } catch (e) { } } if (s.top + h > room()) place(0); }; // sólo se aparta si de verdad la tapa
+  place(0);
+  const grow = () => { fitIn(); const n = el.offsetHeight; if (n === h) return; h = n; place(0); };
+  const view = () => { known = vv.height < innerHeight - 120; if (!known) return; const k = Math.round(innerHeight - vv.height - vv.offsetTop); if (k !== KB) { KB = k; try { localStorage.setItem('trazo:kb', k); } catch (e) { } } fitIn(); h = el.offsetHeight; if (s.top + h > room()) place(0); }; // sólo se aparta si de verdad la tapa
   const ro = new ResizeObserver(grow); ro.observe(el); vv && vv.addEventListener('resize', view);
   bg.style.transformOrigin = '50% 0'; anim(bg, { opacity: [0, 1, 1], transform: ['scale(.98,.86)', 'none'] }, { duration: SNAP_T * 1000, easing: SNAP }); inn.animate({ opacity: [0, 1] }, { duration: 180, delay: 50, easing: 'ease-out', fill: 'backwards' });
   return () => { ro.disconnect(); vv && vv.removeEventListener('resize', view); };
