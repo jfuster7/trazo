@@ -53,7 +53,7 @@ const Switch = ({ on, onFlip, label }) => html`<button class=${'sw-t' + (on ? ' 
 
 /* ───────── Casilla: conserva su forma al completar ───────── */
 // Casilla: el contorno es un trazo, así mide lo mismo en los lados y en las esquinas
-const BW = 2.5, Box = ({ round }) => html`<i><svg viewBox="0 0 15 15"><rect x=${BW / 2} y=${BW / 2} width=${15 - BW} height=${15 - BW} rx=${round ? 7.5 - BW / 2 : 4.5 - BW / 2} /><path d="M5.5 12.6l4.2 4.2L18.6 7.6" transform="translate(2.25 2.25) scale(.4375)" pathLength="1" /></svg></i>`;
+const BW = 2, Box = ({ round }) => html`<i><svg viewBox="0 0 15 15"><rect x=${BW / 2} y=${BW / 2} width=${15 - BW} height=${15 - BW} rx=${round ? 7.5 - BW / 2 : 4.5 - BW / 2} /><path d="M5.5 12.6l4.2 4.2L18.6 7.6" transform="translate(2.25 2.25) scale(.4375)" pathLength="1" /></svg></i>`;
 const Chk = ({ on, onTap, label, cls = '' }) => html`<button class=${'chk ' + cls + (on ? ' on' : '')} role="checkbox" aria-checked=${!!on} aria-label=${label} onClick=${e => { e.stopPropagation(); onTap(); }}><${Box} round=${/round/.test(cls)} /></button>`;
 
 /* ───────── Fila de tarea ───────── */
