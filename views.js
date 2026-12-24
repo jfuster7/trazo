@@ -205,17 +205,21 @@ function PCard({ p }) {
   return html`<article class="pc" key=${p.id}><div class="pc-in"><button class="pc-top" onClick=${() => push('project', p.id)}><${Ring} n=${g.total} done=${g.done} label=${`${g.left} pendientes de ${g.total}`} /><span class="pc-h"><b>${p.title || 'Sin título'}</b><span><${Pill} p=${p} />${p.due ? html`<small>${cap(para(p.due, false))}</small>` : ''}</span></span><span class="bub" style=${`background:${TINT[p.color] || TINT[0]}`}>${em1(icoOf(p))}</span></button></div>
     <button class="pc-ft" onClick=${() => push('project', p.id)}><span>${!g.total ? 'Sin tareas todavía' : !g.left ? 'Todo hecho' : `${g.done} de ${g.total} hechas`}</span><b>Abrir<${Ic} n="arrow-right" s=${17} w=${2} /></b></button></article>`;
 }
-const PRow = ({ p }) => { const g = progress(p.id); return html`<button class="li" key=${p.id} onClick=${() => push('project', p.id)}><${Ring} n=${g.total} done=${g.done} size=${28} label=${`${g.left} pendientes`} /><span class="grow"><span class="emo">${em1(icoOf(p))}</span>${p.title || 'Sin título'}</span>${p.due ? html`<small class=${p.due < today() ? 'late' : ''}>${relDay(p.due)}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; };
+const PRow = ({ p, sub }) => { const g = progress(p.id); return html`<button class=${'li' + (sub ? ' sub' : '')} key=${p.id} onClick=${() => push('project', p.id)}><${Ring} n=${g.total} done=${g.done} size=${28} label=${`${g.left} pendientes`} /><span class="grow"><span class="emo">${em1(icoOf(p))}</span>${p.title || 'Sin título'}</span>${p.due ? html`<small class=${p.due < today() ? 'late' : ''}>${relDay(p.due)}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; };
 const LISTS = [['inbox', 'Entrada', 'inbox'], ['upcoming', 'Próximas', 'calendar-clock'], ['anytime', 'Cualquier momento', 'layers'], ['someday', 'Algún día', 'archive'], ['log', 'Registro', 'book-check']];
 const Projs = ({ L }) => S.settings.cards ? L.map(p => html`<${PCard} key=${p.id} p=${p} />`) : html`<div class="card lst">${L.map(p => html`<${PRow} key=${p.id} p=${p} />`)}</div>`;
+const ACard = ({ a, n }) => html`<button class="card ac" key=${a.id} onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><b>${a.title}</b><small>${n ? plural(n, 'proyecto', 'proyectos') : 'Sin proyectos'}</small></button>`;
+function ARow({ a, L }) {
+  const f = UI.folded['a-' + a.id], n = Q.area(a.id).length;
+  return html`<div class="li ar"><button class="ar-n" onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><span class="grow">${a.title}</span>${n ? html`<small>${n}</small>` : ''}${L.length ? '' : html`<${Ic} n="chevron-right" s=${18} />`}</button>${L.length ? html`<button class=${'ar-t' + (f ? '' : ' on')} aria-expanded=${!f} aria-label=${'Proyectos de ' + a.title} onClick=${() => fold('a-' + a.id)}><${Ic} n="chevron-right" s=${18} /></button>` : ''}</div>${f ? '' : L.map(p => html`<${PRow} key=${p.id} p=${p} sub />`)}`;
+}
 function Proyectos() {
-  const ps = openProjects(), as = areas(), free = ps.filter(p => !p.area || !S.areas[p.area]);
+  const ps = openProjects(), as = areas(), free = ps.filter(p => !p.area || !S.areas[p.area]), cards = S.settings.cards, of = a => ps.filter(p => p.area === a.id), q = findQ('proyectos');
   return html`<${Page} id="proyectos" hidden=${UI.tab !== 'proyectos'} pull>
-    <header class="hi"><div><h1>Proyectos</h1></div><div class="hi-r"><button class="sq" aria-label=${S.settings.cards ? 'Ver como lista' : 'Ver como tarjetas'} onClick=${() => setPref({ cards: !S.settings.cards })}><${Ic} n=${S.settings.cards ? 'list' : 'layout-grid'} s=${17} w=${2.1} /></button><button class="sq" aria-label="Buscar" onClick=${openSearch}><${Ic} n="search" s=${17} w=${2.2} /></button></div></header>
-    <div class="card lst">${LISTS.map(([k, l, i]) => { const n = k === 'log' ? 0 : Q[k]().filter(t => !t.done).length; return html`<button class="li" key=${k} onClick=${() => push(k)}><${Ic} n=${i} s=${21} w=${1.8} c=${'c-' + k} /><span class="grow">${l}</span>${n ? html`<small>${n}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; })}</div>
+    <header class="hi"><div><h1>Proyectos</h1></div><div class="hi-r"><button class="sq" aria-label=${cards ? 'Ver como lista' : 'Ver como tarjetas'} onClick=${() => setPref({ cards: !cards })}><${Ic} n=${cards ? 'list' : 'layout-grid'} s=${17} w=${2.1} /></button></div><${Find} tab="proyectos" s=${17} /></header>
+    ${q ? html`<${Results} q=${q} go=${push} />` : html`<div class="card lst">${LISTS.map(([k, l, i]) => { const n = k === 'log' ? 0 : Q[k]().filter(t => !t.done).length; return html`<button class="li" key=${k} onClick=${() => push(k)}><${Ic} n=${i} s=${21} w=${1.8} c=${'c-' + k} /><span class="grow">${l}</span>${n ? html`<small>${n}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; })}</div>
     ${free.length ? html`<${Projs} L=${free} />` : ''}
-    ${as.map(a => { const L = ps.filter(p => p.area === a.id), f = UI.folded['a-' + a.id], n = Q.area(a.id).length; return html`<section class=${'area' + (f ? ' folded' : '')} key=${a.id}><div class="a-head"><button class="g-t" aria-expanded=${!f} aria-label=${'Plegar ' + a.title} onClick=${() => fold('a-' + a.id)}><${Tri} /></button><button class="a-n" onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span>${a.title}${n ? html`<em>${n}</em>` : ''}<${Ic} n="chevron-right" s=${16} w=${2} /></button></div>${f ? '' : L.length ? html`<${Projs} L=${L} />` : html`<button class="dash" onClick=${() => editProject(null, { area: a.id })}><${Ic} n="plus" s=${17} w=${2} />Proyecto en ${a.title}</button>`}</section>`; })}
-    <div class="two"><button class="dash" onClick=${() => editProject()}><${Ic} n="folder-plus" s=${18} />Nuevo proyecto</button><button class="dash" onClick=${() => editArea()}><${Ic} n="square-dashed" s=${18} />Nueva área</button></div>
+    ${!as.length ? '' : cards ? html`<div class="acs">${as.map(a => html`<${ACard} key=${a.id} a=${a} n=${of(a).length} />`)}</div>` : html`<div class="card lst">${as.map(a => html`<${ARow} key=${a.id} a=${a} L=${of(a)} />`)}</div>`}`}
   <//>`;
 }
 
@@ -244,7 +248,6 @@ function Area({ id, k }) {
     <header class="lh"><h1><span class="emo">${em1(icoOf(a, true))}</span>${a.title}</h1></header>
     <div class="card main np"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${id} data-drop="area">${L.length ? html`<div class="grp" data-k="g">${Rows(L, { date: true })}</div>` : html`<${Empty} big="Sin tareas sueltas" small="Las tareas de esta área que no van en un proyecto viven aquí." />`}</div></div>
     ${ps.length ? html`<${Projs} L=${ps} />` : ''}
-    <button class="dash" onClick=${() => editProject(null, { area: id })}><${Ic} n="folder-plus" s=${18} />Nuevo proyecto en ${a.title}</button>
   <//>`;
 }
 
@@ -274,18 +277,29 @@ function ListPage({ type, k }) {
 }
 
 /* ───────── Buscar ───────── */
-function openSearch() { push('search'); const i = $('#q-search'); i && i.focus({ preventScroll: true }); }
-function Search({ k }) {
-  const [q, setQ] = useState(''), [tag, setTag] = useState(null), n = plain(q.trim()), tags = Q.tags();
-  const hit = s => plain(s || '').includes(n), on = n || tag;
+// En Proyectos y Ajustes el botón se abre en su sitio y lo de debajo se filtra al escribir; desde Hoy se abre como página
+const findQ = tab => UI.find && UI.find.tab === tab ? UI.find.q.trim() : '';
+function openFind(tab) { if (UI.open) closeTask(false); if (!UI.find || UI.find.tab !== tab) { UI.find = { tab, q: '' }; const i = $('#f-' + tab); if (i) i.value = ''; } commit({ anim: false }); const i = $('#f-' + tab); i && i.focus({ preventScroll: true }); }
+function closeFind() { const f = UI.find; if (!f) return; UI.find = null; const i = $('#f-' + f.tab); if (i) { i.value = ''; i.blur(); } commit({ anim: false }); }
+function Find({ tab, s }) {
+  const on = !!UI.find && UI.find.tab === tab, k = on ? null : -1;
+  return html`<div class=${'xf' + (on ? ' on' : '')} role="search"><button class="xf-b" aria-label="Buscar" aria-expanded=${on} onClick=${() => openFind(tab)}><${Ic} n="search" s=${s} w=${s > 20 ? 1.9 : 2.2} /></button><input id=${'f-' + tab} type="search" placeholder="Tareas, proyectos, notas…" aria-label="Buscar" autocomplete="off" enterkeyhint="search" tabindex=${k} onInput=${e => { if (UI.find) { UI.find.q = e.target.value; commit({ anim: false }); } }} onKeyDown=${e => e.key === 'Enter' && e.target.blur()} onBlur=${() => setTimeout(() => { const i = $('#f-' + tab); if (UI.find && UI.find.tab === tab && !UI.find.q && document.activeElement !== i) closeFind(); }, 150)} /><button class="xf-x" aria-label="Cerrar la búsqueda" tabindex=${k} onClick=${closeFind}><${Ic} n="x" s=${18} w=${2.1} /></button></div>`;
+}
+function Results({ q, tag, go }) {
+  const n = plain(q.trim()), hit = s => plain(s || '').includes(n), on = n || tag; if (!on) return '';
   const ps = n && !tag ? all('projects').filter(p => !p.trash && (hit(p.title) || hit(p.notes))).slice(0, 8) : [], as = n && !tag ? areas().filter(a => hit(a.title)) : [], ls = n && !tag ? LISTS.filter(l => hit(l[1])) : [];
-  const ts = on ? all('tasks').filter(t => alive(t) && (!tag || (t.tags || []).includes(tag)) && (!n || hit(t.title) || hit(t.notes) || (t.tags || []).some(hit) || (t.check || []).some(c => hit(c.t)))).sort((a, b) => !!a.done - !!b.done || b.created - a.created).slice(0, 60) : [];
-  const goLi = (ty, id) => { UI.stack = []; UI.tab = 'proyectos'; push(ty, id); };
+  const ts = all('tasks').filter(t => alive(t) && (!tag || (t.tags || []).includes(tag)) && (!n || hit(t.title) || hit(t.notes) || (t.tags || []).some(hit) || (t.check || []).some(c => hit(c.t)))).sort((a, b) => !!a.done - !!b.done || b.created - a.created).slice(0, 60);
+  return html`${ls.length + ps.length + as.length ? html`<div class="card lst">${ls.map(([ty, l, i]) => html`<button class="li" key=${ty} onClick=${() => go(ty)}><${Ic} n=${i} s=${21} w=${1.8} c=${'c-' + ty} /><span class="grow">${l}</span><${Ic} n="chevron-right" s=${18} /></button>`)}${as.map(a => html`<button class="li" key=${a.id} onClick=${() => go('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><span class="grow">${a.title}</span><small>Área</small></button>`)}${ps.map(p => html`<${PRow} key=${p.id} p=${p} />`)}</div>` : ''}
+    ${ts.length ? html`<div class="card main np"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${'s' + n + tag}><div class="grp" data-k="g">${Rows(ts, { where: true, date: true })}</div></div></div>` : ls.length + ps.length + as.length ? '' : html`<${Empty} big="Sin resultados" small=${n ? `No hay nada con «${q}».` : ''} />`}`;
+}
+function openSearch() { if (UI.tab !== 'hoy' && !UI.stack.length) return openFind(UI.tab); push('search'); const i = $('#q-search'); i && i.focus({ preventScroll: true }); }
+function Search({ k }) {
+  const [q, setQ] = useState(''), [tag, setTag] = useState(null), tags = Q.tags();
+  const go = (ty, id) => { UI.stack = []; UI.tab = 'proyectos'; push(ty, id); };
   return html`<${Page} id=${k} push title="Buscar">
     <label class="find"><${Ic} n="search" s=${19} w=${2} /><input id="q-search" type="search" placeholder="Tareas, proyectos, notas…" autocomplete="off" enterkeyhint="search" onInput=${e => setQ(e.target.value)} onKeyDown=${e => e.key === 'Enter' && e.target.blur()} /></label>
     ${tags.length ? html`<div class="chips hs row1">${tags.map(([t, c]) => html`<button key=${t} class=${'chip' + (tag === t ? ' on' : '')} onClick=${() => setTag(tag === t ? null : t)}><${Ic} n="tag" s=${13} w=${2} />${t}${c ? html`<em>${c}</em>` : ''}</button>`)}</div>` : ''}
-    ${ls.length + ps.length + as.length ? html`<div class="card lst">${ls.map(([ty, l, i]) => html`<button class="li" key=${ty} onClick=${() => goLi(ty)}><${Ic} n=${i} s=${20} w=${1.8} c=${'c-' + ty} /><span class="grow">${l}</span><${Ic} n="chevron-right" s=${18} /></button>`)}${as.map(a => html`<button class="li" key=${a.id} onClick=${() => goLi('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><span class="grow">${a.title}</span><small>Área</small></button>`)}${ps.map(p => html`<${PRow} key=${p.id} p=${p} />`)}</div>` : ''}
-    ${ts.length ? html`<div class="card main np"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${'s' + n + tag}><div class="grp" data-k="g">${Rows(ts, { where: true, date: true })}</div></div></div>` : on && !(ls.length + ps.length + as.length) ? html`<${Empty} big="Sin resultados" small=${q ? `No hay nada con «${q}».` : ''} />` : !on ? html`<${Empty} big="¿Qué buscas?" small="También puedes tirar hacia abajo en Hoy o en Proyectos para llegar aquí." />` : ''}<//>`;
+    ${q.trim() || tag ? html`<${Results} q=${q} tag=${tag} go=${go} />` : html`<${Empty} big="¿Qué buscas?" small="También puedes tirar hacia abajo en Hoy para llegar aquí." />`}<//>`;
 }
 
 /* ───────── Ajustes ───────── */
@@ -295,8 +309,8 @@ const Avatar = ({ s = 57 }) => html`<span class="ava" style=${`width:${s}px;heig
 function Ajustes() {
   const s = S.settings, n = weekStats().reduce((a, b) => a + b.n, 0), T = today(), k = diffDays(T, weekStart(T)) + 1, m = weekStats(-1).slice(0, k).reduce((a, b) => a + b.n, 0), pick = (t, opts, key) => actions(t, opts.map(([v, l, i]) => ({ label: l, icon: i, on: s[key] === v, fn: () => setPref({ [key]: v }) })));
   const mode = { auto: 'Automática', light: 'Clara', dark: 'Oscura' }, tr = Q.trash().length;
-  return html`<${Page} id="ajustes" hidden=${UI.tab !== 'ajustes'} title="Ajustes" left=${() => go({ tab: 'hoy' })} right=${html`<button class="rnd" aria-label="Buscar" onClick=${openSearch}><${Ic} n="search" s=${23} w=${1.9} /></button>`}>
-    <div class="set"><button class="card me-c" onClick=${editProfile}><${Avatar} /><span class="grow"><b>${s.name || 'Tu nombre'}</b><small>${s.name ? 'Nombre y avatar' : 'Toca para presentarte'}</small></span><${Ic} n="chevron-right" s=${20} w=${1.7} /></button>
+  return html`<${Page} id="ajustes" hidden=${UI.tab !== 'ajustes'} title="Ajustes" left=${() => go({ tab: 'hoy' })} right=${html`<span class="rnd ghosty"></span><${Find} tab="ajustes" s=${23} />`}>
+    ${findQ('ajustes') ? html`<${Results} q=${findQ('ajustes')} go=${push} />` : html`<div class="set"><button class="card me-c" onClick=${editProfile}><${Avatar} /><span class="grow"><b>${s.name || 'Tu nombre'}</b><small>${s.name ? 'Nombre y avatar' : 'Toca para presentarte'}</small></span><${Ic} n="chevron-right" s=${20} w=${1.7} /></button>
     <div class="blk"><svg width="46" height="46" viewBox="0 0 46 46" aria-hidden="true"><path d="M26 5c1.6 11 5 14.600 16 17-11 2.200-14.400 5.600-16 17-1.600-11.400-5-14.800-16-17 11-2.400 14.400-6 16-17z"/><path d="M8.500 1.500c.6 4.200 1.900 5.500 6 6.300-4.100.8-5.400 2.100-6 6.300-.6-4.200-1.900-5.500-6-6.300 4.100-.8 5.400-2.100 6-6.300z"/></svg><span class="grow"><b>Tu semana</b><small>${n ? `Has completado ${plural(n, 'tarea', 'tareas')}${m && n !== m ? `, ${Math.abs(n - m)} ${n > m ? 'más' : 'menos'} que la semana pasada a estas alturas` : ''}.` : 'Completa tu primera tarea de la semana y aquí verás tu ritmo.'}</small></span><button onClick=${() => push('progress')}>Ver<${Ic} n="chevron-right" s=${15} w=${2.2} /></button></div>
     <div class="card lst big"><${Li} icon="palette" label="Apariencia" val=${mode[s.mode]} onTap=${() => pick('Apariencia', [['auto', 'Automática', 'sun-moon'], ['light', 'Clara', 'sun'], ['dark', 'Oscura', 'moon']], 'mode')} />
       <${Li} icon="calendar" label="La semana empieza en" val=${cap(WD[s.weekStart])} onTap=${() => pick('La semana empieza en', [[1, 'Lunes'], [0, 'Domingo'], [6, 'Sábado']], 'weekStart')} />
@@ -304,7 +318,7 @@ function Ajustes() {
       <${Li} icon="sunrise" label="Agrupar por momento del día" right=${html`<${Switch} on=${s.slots} label="Agrupar por momento del día" onFlip=${v => setPref({ slots: v })} />`} />
       <${Li} icon="smile" label="Iconos automáticos" right=${html`<${Switch} on=${s.autoEmoji} label="Iconos automáticos" onFlip=${v => setPref({ autoEmoji: v })} />`} /></div>
     <div class="card lst big"><${Li} icon="hand" label="Gestos" onTap=${() => push('gestures')} /><${Li} icon="shield-check" label="Copia de seguridad" onTap=${() => push('backup')} /><${Li} icon="trash-2" label="Papelera" val=${tr || ''} onTap=${() => push('trash')} /></div>
-    <div class="card lst big"><${Li} icon="circle-question-mark" label="Añadir la guía de inicio" onTap=${() => { seedGuide(); }} /><${Li} icon="cloud" label="Sincronización" val=${syncLabel()} onTap=${syncMenu} /></div></div><//>`;
+    <div class="card lst big"><${Li} icon="circle-question-mark" label="Añadir la guía de inicio" onTap=${() => { seedGuide(); }} /><${Li} icon="cloud" label="Sincronización" val=${syncLabel()} onTap=${syncMenu} /></div></div>`}<//>`;
 }
 function Progress({ k }) {
   const W = weekStats(), n = W.reduce((a, b) => a + b.n, 0), P0 = weekStats(-1).reduce((a, b) => a + b.n, 0), mx = Math.max(4, ...W.map(x => x.n)), T = today();

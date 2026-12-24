@@ -123,7 +123,7 @@ function pickEmoji(done, none = true, title = '', cur = '') {
 }
 
 /* ───────── Menú contextual ───────── */
-function menu(at, items) { const b = at.getBoundingClientRect(); UI.menu = { b, items: items.filter(Boolean), id: uid() }; commit({ anim: false }); }
+function menu(at, items) { const b = at.getBoundingClientRect(); UI.menu = { b, items: items.filter(Boolean), id: uid(), fab: at.classList.contains('fab') }; commit({ anim: false }); }
 const closeMenu = () => { UI.menu = null; commit({ anim: false }); };
 function Menu() {
   const ref = useRef(), m = UI.menu;
@@ -175,7 +175,10 @@ function here() { // lo que se crea hereda el lugar donde estás
   return UI.tab === 'hoy' && UI.seg !== 'loose' ? { when: UI.day < today() ? today() : UI.day } : {};
 }
 const openQuick = preset => openCard({ title: 'Nueva tarea', body: Quick, preset: { ...here(), ...preset } }, '#q-title');
-function fabTap(el) { if (UI.tab === 'proyectos' && !UI.stack.length) menu(el, [{ icon: 'circle-check', label: 'Nueva tarea', fn: () => openQuick({}) }, { icon: 'folder-plus', label: 'Nuevo proyecto', fn: () => editProject() }, { icon: 'square-dashed', label: 'Nueva área', fn: () => editArea() }]); else openQuick({}); }
+function fabTap(el) { // dentro de un proyecto o una lista, + crea una tarea ahí; en las páginas principales y las áreas se elige qué crear
+  const p = UI.stack[UI.stack.length - 1]; if (p && p.type !== 'area') return openQuick({});
+  menu(el, [{ icon: 'circle-check', label: 'Nueva tarea', fn: () => openQuick({}) }, { icon: 'folder-plus', label: 'Nuevo proyecto', fn: () => editProject(null, p ? { area: p.id } : {}) }, !p && { icon: 'square-dashed', label: 'Nueva área', fn: () => editArea() }]);
+}
 function Quick({ c }) {
   const [text, setText] = useState(c.text || ''), [man, setMan] = useState({}), [ign, setIgn] = useState([]), nref = useRef('');
   const calc = text => { // se recalcula al guardar, por si se teclea más rápido de lo que se pinta
@@ -229,6 +232,7 @@ function editProfile() {
 /* ───────── Barra inferior y raíz ───────── */
 const NAV = [['hoy', 'Hoy', 'M12 2.700c.6 0 1.200.2 1.700.6l6 4.700c.7.5 1.100 1.300 1.100 2.200v7.300a3.500 3.500 0 0 1-3.500 3.500H6.700a3.500 3.500 0 0 1-3.500-3.500v-7.300c0-.9.4-1.700 1.100-2.200l6-4.700c.5-.4 1.100-.6 1.700-.6zM9 15.200a1 1 0 0 0 0 2h6a1 1 0 0 0 0-2z'], ['proyectos', 'Proyectos', 'M5.500 3h4a2.500 2.500 0 0 1 2.500 2.500v13A2.500 2.500 0 0 1 9.500 21h-4A2.500 2.500 0 0 1 3 18.500v-13A2.500 2.500 0 0 1 5.500 3zM16 3h2.500A2.500 2.500 0 0 1 21 5.500V8a2.500 2.500 0 0 1-2.500 2.500H16A2.500 2.500 0 0 1 13.500 8V5.500A2.500 2.500 0 0 1 16 3zM16 12h2.500a2.500 2.500 0 0 1 2.500 2.500v4a2.500 2.500 0 0 1-2.500 2.500H16a2.500 2.500 0 0 1-2.500-2.500v-4A2.500 2.500 0 0 1 16 12z'], ['ajustes', 'Ajustes', 'M12 2.500a5 5 0 1 1 0 10 5 5 0 0 1 0-10zM12 14c4.700 0 8.500 2.300 8.500 5.200 0 1.300-1.100 2.300-2.400 2.300H5.900c-1.300 0-2.400-1-2.400-2.300C3.500 16.300 7.300 14 12 14z']];
 function pickTab(v) {
+  if (UI.find) closeFind();
   if (UI.open) closeTask(false);
   if (UI.stack.length) { const n = UI.stack.length; if (v === UI.tab) { UI.stack.splice(0, n - 1); commit({ anim: false }); return back(); } UI.stack = []; $$('.page').forEach(p => { p.style.transform = p.style.filter = ''; }); }
   if (v === UI.tab) { const sc = $(`[data-page="${v}"] .scroll`); sc.scrollTo({ top: 0, behavior: 'smooth' }); if (v === 'hoy' && UI.day !== today()) setDay(today()); return; }
@@ -238,7 +242,7 @@ const PAGES = { project: Project, area: Area, search: Search, progress: Progress
 function App() {
   const up = UI.open || UI.sel;
   return html`<div class="pages"><${Hoy} /><${Proyectos} /><${Ajustes} />${UI.stack.map(s => { const C = PAGES[s.type]; return C ? html`<${C} key=${s.key} k=${s.key} id=${s.id} />` : html`<${ListPage} key=${s.key} k=${s.key} type=${s.type} />`; })}</div>
-    <nav class=${'nav' + (up ? ' away' : '')} inert=${up ? true : null}><${Seg} cls="tabs" label="Secciones" value=${UI.tab} onPick=${pickTab} items=${NAV.map(([id, label, d]) => ({ id, label, svg: html`<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d=${d} /></svg>` }))} /><button class="fab" aria-label="Añadir" onClick=${e => fabTap(e.currentTarget)}><${Ic} n="plus" s=${27} w=${1.9} /></button></nav>
+    <nav class=${'nav' + (up ? ' away' : '')} inert=${up ? true : null}><${Seg} cls="tabs" label="Secciones" value=${UI.tab} onPick=${pickTab} items=${NAV.map(([id, label, d]) => ({ id, label, svg: id === 'ajustes' ? html`<svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round" aria-hidden="true"><path d="M10.17 4.62L10.39 1.83L13.61 1.83L13.83 4.62L15.92 5.49L18.05 3.67L20.33 5.95L18.51 8.08L19.38 10.17L22.17 10.39L22.17 13.61L19.38 13.83L18.51 15.92L20.33 18.05L18.05 20.33L15.92 18.51L13.83 19.38L13.61 22.17L10.39 22.17L10.17 19.38L8.08 18.51L5.95 20.33L3.67 18.05L5.49 15.92L4.62 13.83L1.83 13.61L1.83 10.39L4.62 10.17L5.49 8.08L3.67 5.95L5.95 3.67L8.08 5.49zM12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2z" /></svg>` : html`<svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d=${d} /></svg>` }))} /><button class=${'fab' + (UI.menu && UI.menu.fab ? ' x' : '')} aria-label="Añadir" onClick=${e => fabTap(e.currentTarget)}><${Ic} n="plus" s=${27} w=${1.9} /></button></nav>
     ${UI.sel ? html`<${SelBar} />` : ''}
     ${UI.card ? html`<${TCard} key=${UI.card.id} c=${UI.card} />` : ''}
     ${UI.sheets.map(s => html`<${Sheet} key=${s.id} s=${s} />`)}
@@ -249,7 +253,7 @@ function App() {
 
 addEventListener('keydown', e => {
   const typing = /INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName);
-  if (e.key === 'Escape') { if (UI.menu) closeMenu(); else if (UI.sheets.length) closeSheet(UI.sheets[UI.sheets.length - 1]); else if (UI.card) closeCard(); else if (UI.sel) endSel(); else if (UI.open) closeTask(); else if (UI.stack.length) back(); return; }
+  if (e.key === 'Escape') { if (UI.menu) closeMenu(); else if (UI.sheets.length) closeSheet(UI.sheets[UI.sheets.length - 1]); else if (UI.card) closeCard(); else if (UI.sel) endSel(); else if (UI.open) closeTask(); else if (UI.stack.length) back(); else if (UI.find) closeFind(); return; }
   if (typing || e.metaKey || e.ctrlKey || e.altKey || UI.sheets.length || UI.card || UI.menu) return;
   if (e.key === 'n') { e.preventDefault(); openQuick({}); } if (e.key === '/' || e.key === 'f') { e.preventDefault(); openSearch(); } if (e.key === 't') { UI.stack = []; UI.tab = 'hoy'; setDay(today()); commit({ anim: false }); }
 });

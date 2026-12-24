@@ -25,6 +25,9 @@ A.evaluate(open(ROOT+'/tests/seed.js').read()); A.wait_for_timeout(300); n=A.eva
 enter(A); r=rows(); ok('sube lo que había',len(r)==n+1,(len(r),n+1)); ok('sin nada pendiente',A.evaluate('SY.pending().length')==0,A.evaluate('JSON.stringify(SY.pending()).slice(0,900)'))
 ok('proyecto e icono en la fila',r['tasks/t3']['proyecto']=='Dossier de montaje' and r['tasks/t2']['icono']==':barbell',r['tasks/t2'])
 c0=tst()['calls']; sync(A); ok('si no hay cambios, una sola consulta',tst()['calls']-c0==1,tst()['calls']-c0)
+raw=lambda k:{'Icono proyecto':rows()[k]['iconop'],'Icono':rows()[k]['icono']}
+ok('icono del proyecto y del área en sus filas',raw('tasks/t3')['Icono proyecto']==A.evaluate("icoOf(S.projects[S.tasks.t3.project])") and all(raw('areas/'+i)['Icono']==A.evaluate("i=>icoOf(S.areas[i],true)",i) for i in A.evaluate('Object.keys(S.areas)')),raw('tasks/t3'))
+pr=A.evaluate('S.tasks.t3.project'); was=A.evaluate("i=>S.projects[i].emoji",pr); A.evaluate("i=>tx(null,q=>q('projects',i,{emoji:':star',own:true}))",pr); sync(A); ok('si cambia el icono, llega a sus tareas',raw('tasks/t3')['Icono proyecto']==':star'); ok('y no queda nada pendiente',A.evaluate('SY.pending().length')==0)
 # segundo dispositivo
 B=dev(True); B.screenshot(path='/tmp/s2.png'); enter(B); ok('otro dispositivo ve lo mismo',B.evaluate('canon(S.tasks)')==A.evaluate('canon(S.tasks)') and B.evaluate('S.settings.name')=='Juanjo'); ok('segundo no reenvía',B.evaluate('SY.pending().length')==0,B.evaluate('JSON.stringify(SY.pending()).slice(0,600)'))
 # cambios cruzados en campos distintos

@@ -19,9 +19,9 @@ const SY = (() => {
   const keys = () => ['meta/settings', ...KINDS.flatMap(k => Object.keys(S[k]).map(id => k + '/' + id))];
   // lo que el widget necesita y no está en la propia tarea
   function extra(key, v) {
-    if (!key.startsWith('tasks/')) return key.startsWith('projects/') ? { i: icoOf(v), p: '', h: false } : null;
+    if (!key.startsWith('tasks/')) return key.startsWith('meta/') ? null : { i: icoOf(v, key.startsWith('areas/')), p: '', g: '', h: false };
     const p = v.project && S.projects[v.project], a = v.area && S.areas[v.area];
-    return { i: emojiOf(v) || '', p: (p || a || {}).title || '', h: !!(p && (p.done || p.trash)) };
+    return { i: emojiOf(v) || '', p: (p || a || {}).title || '', g: p || a ? icoOf(p || a, !p) : '', h: !!(p && (p.done || p.trash)) };
   }
   const same = (a, b) => canon(a) === canon(b);
   // campos que cambiaron aquí ganan; el resto llega de fuera

@@ -79,7 +79,7 @@ export function toProps({ key, doc, x, m }) {
     Tarea: { title: rich(k === 'meta' ? 'Ajustes de Trazo' : d.title) }, Tipo: { select: { name: KIND[k] } }, Clave: { rich_text: rich(key) }, Datos: { rich_text: rich(JSON.stringify({ m, d })) },
     Hecha: { checkbox: !!d.done }, 'Hecha el': date(d.done ? new Date(d.done).toISOString() : null), Papelera: { checkbox: !!d.trash }, Oculta: { checkbox: !!i.h },
     'Día': date(d.when), 'Límite': date(d.due), Hora: { rich_text: rich(d.time) }, Momento: { select: d.slot && SLOT[d.slot] ? { name: SLOT[d.slot] } : null },
-    Proyecto: { rich_text: rich(i.p) }, Icono: { rich_text: rich(i.i) }, Orden: { number: d.dord ?? d.ord ?? null },
+    Proyecto: { rich_text: rich(i.p) }, Icono: { rich_text: rich(i.i) }, 'Icono proyecto': { rich_text: rich(i.g) }, Orden: { number: d.dord ?? d.ord ?? null },
   };
 }
 
@@ -102,7 +102,8 @@ export function fromPage(pg) {
   if (title !== (doc.title || '')) doc.title = title;
   // «fresh»: los datos guardados no cuadran con las columnas (se tocó desde Notion o el widget); el cliente los pone al día
   const out = x => ({ ...base, key, doc, ...(x ? { x } : {}), ...(!j || JSON.stringify(doc) !== was ? { fresh: true } : {}) });
-  if (k === 'areas') return out();
+  const x = { i: plain(p.Icono), p: plain(p.Proyecto), g: plain(p['Icono proyecto']), h: !!(p.Oculta && p.Oculta.checkbox) };
+  if (k === 'areas') return out(x);
   const set = (f, v) => { if ((doc[f] ?? null) !== v) doc[f] = v; };
   const w = day(p['Día']); if (w !== (doc.when ?? null)) { doc.when = w; if (w) doc.some = false; }
   set('due', day(p['Límite']));
@@ -114,7 +115,6 @@ export function fromPage(pg) {
     if (!h || H) set('time', t);
     const s = p.Momento && p.Momento.select ? SLOT_R[p.Momento.select.name] || '' : ''; if (s !== (doc.slot || '')) doc.slot = s;
   }
-  const x = { i: plain(p.Icono), p: plain(p.Proyecto), h: !!(p.Oculta && p.Oculta.checkbox) };
   return out(x);
 }
 

@@ -86,6 +86,19 @@ class Track { // historial corto para la velocidad al soltar
   get v() { const a = this.p[0], b = this.p[this.p.length - 1], dt = b && a ? b[0] - a[0] : 0; return dt < 8 || performance.now() - b[0] > 80 ? [0, 0] : [(b[1] - a[1]) / dt * 1000, (b[2] - a[2]) / dt * 1000]; }
 }
 
+/* ───────── Respuesta al tocar ───────── */
+// Dentro de lo que se desplaza se espera un instante: si el dedo se mueve es que está desplazando, y nada se marca
+let TP = null;
+const tapOff = () => { if (!TP) return; clearTimeout(TP.t); TP.el.removeAttribute('data-tap'); TP = null; };
+document.addEventListener('pointerdown', e => {
+  tapOff(); if (!e.isPrimary || e.button) return; const el = e.target.closest && e.target.closest('button, label, a'); if (!el || el.disabled) return;
+  const on = () => el.setAttribute('data-tap', ''); TP = { el, on, x: e.clientX, y: e.clientY, t: 0 };
+  if (e.pointerType === 'mouse' || !el.closest('.scroll, .sheet') || el.matches('.sq, .rnd, .chk, .xf-b')) on(); else TP.t = setTimeout(on, 90);
+}, true);
+document.addEventListener('pointermove', e => { if (TP && Math.hypot(e.clientX - TP.x, e.clientY - TP.y) > 6) tapOff(); }, true);
+document.addEventListener('scroll', tapOff, true); document.addEventListener('pointercancel', tapOff, true);
+document.addEventListener('pointerup', () => { if (!TP) return; const { el, on, t } = TP; clearTimeout(t); TP = null; on(); setTimeout(() => el.removeAttribute('data-tap'), 110); }, true);
+
 /* ───────── Filas: deslizar, mantener pulsado, arrastrar ───────── */
 let R = null; // gesto en curso sobre una fila
 const ACT = 76;
@@ -103,7 +116,7 @@ document.addEventListener('pointerdown', e => {
   const inn = e.target.closest('.row-in'); if (!inn || UI.sel) return;
   const row = inn.parentNode; if (row.classList.contains('open') || row.classList.contains('ghost') || row.dataset.fixed) return;
   R = { row, id: row.dataset.id, x0: e.clientX, y0: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', tr: new Track(), mode: null, base: row._x ? row._x.x : 0 };
-  R.tr.add(e.clientX, e.clientY); row.classList.add('press');
+  R.tr.add(e.clientX, e.clientY); if (R.mouse) row.classList.add('press'); else R.pt = setTimeout(() => row.classList.add('press'), 90);
   if (!e.target.closest('.chk,.quick')) R.lp = setTimeout(() => R && !R.mode && lift(), 360);
 });
 document.addEventListener('pointermove', e => {
@@ -112,7 +125,7 @@ document.addEventListener('pointermove', e => {
   const dx = e.clientX - R.x0, dy = e.clientY - R.y0; R.tr.add(e.clientX, e.clientY); R.cx = e.clientX; R.cy = e.clientY;
   if (!R.mode) {
     if (Math.abs(dx) > 9 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-      clearTimeout(R.lp); R.mode = 'swipe'; G.busy = 1; R.x0 += Math.sign(dx) * 9; R.row.classList.remove('press');
+      clearTimeout(R.lp); clearTimeout(R.pt); R.mode = 'swipe'; G.busy = 1; R.x0 += Math.sign(dx) * 9; R.row.classList.remove('press');
       try { R.row.setPointerCapture(R.pid); } catch (_) { }
     } else if (Math.abs(dy) > 9) { if (R.mouse) lift(); else return endRow(true); }
     else return;
@@ -129,7 +142,7 @@ document.addEventListener('touchmove', e => { if ((R && (R.mode === 'drag' || R.
 document.addEventListener('contextmenu', e => { const row = e.target.closest('.row:not(.open)'); if (!row || UI.sel) return; e.preventDefault(); if (e.pointerType === 'mouse' || !('pointerType' in e)) { if (R) endRow(true); openRowMenu(row.dataset.id, row); } });
 
 function endRow(cancel) {
-  const r = R; if (!r) return; R = null; clearTimeout(r.lp); r.row.classList.remove('press');
+  const r = R; if (!r) return; R = null; clearTimeout(r.lp); clearTimeout(r.pt); r.row.classList.remove('press');
   if (r.mode === 'swipe') {
     hush(); const s = rowSpring(r.row), [vx] = r.tr.v, end = s.x + project(vx, .985), W = r.row.offsetWidth;
     const act = cancel ? '' : r.row.dataset.act || (Math.abs(s.x) > 34 && end > ACT * 1.3 ? 'done' : Math.abs(s.x) > 34 && end < -ACT * 1.3 ? 'when' : '');
