@@ -31,6 +31,10 @@ Variables en Vercel (sin ellas, la web funciona sólo en el dispositivo):
 
 Cada fila guarda sus columnas visibles y, en `Datos`, la copia completa. Mandan las columnas: si se edita una fila en Notion o se marca en el widget, la app lo recoge.
 
+## Publicar
+
+`node stamp.mjs` antes de cada subida: marca la versión en `sw.js` para que los dispositivos descarguen los archivos nuevos (la web abre siempre con lo guardado, también sin conexión).
+
 ## Pruebas
 
 Con Python, Playwright y Chrome:

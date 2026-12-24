@@ -272,4 +272,11 @@ function start(d) {
 // el botón + del widget abre la app con la tarjeta de nueva tarea
 const neu = new URLSearchParams(location.search).has('nueva'); if (neu) history.replaceState(null, '', location.pathname);
 start({}); if (neu) openQuick({});
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const sw = navigator.serviceWorker, t0 = performance.now(); let had = !!sw.controller, due = false;
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => document.hidden || r.update().catch(() => { }))).catch(() => { });
+  // versión nueva ya descargada: se aplica al abrir o al dejar la app, nunca a mitad de algo
+  const calm = () => !UI.card && !UI.open && !UI.sheets.length && !UI.menu && !UI.sel && !UI.find && !G.busy && !SY.st.login;
+  sw.addEventListener('controllerchange', () => { if (!had) { had = true; return; } due = true; if (performance.now() - t0 < 6000 && calm()) location.reload(); });
+  document.addEventListener('visibilitychange', () => { if (due && document.hidden && calm()) location.reload(); });
+}

@@ -9,7 +9,7 @@ const SY = (() => {
   try { B = { ...B, ...JSON.parse(localStorage.getItem(LB) || '{}') }; } catch (e) { }
   const keep = () => { try { localStorage.setItem(LB, JSON.stringify(B)); } catch (e) { } };
   const call = async (path, opt = {}) => {
-    const r = await fetch('/api/' + path, { cache: 'no-store', credentials: 'same-origin', ...opt, headers: { 'content-type': 'application/json', 'x-trazo': '1' } });
+    const r = await fetch('/api/' + path, { cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined, ...opt, headers: { 'content-type': 'application/json', 'x-trazo': '1' } });
     const j = await r.json().catch(() => null);
     if (!r.ok || !j) throw Object.assign(new Error((j && j.error) || 'red'), { status: r.status });
     return j;
@@ -91,7 +91,7 @@ const SY = (() => {
     st.busy = true; again = false; paint();
     try { await pull(); await push(); st.at = Date.now(); st.err = ''; fails = 0; }
     catch (e) {
-      st.err = e.message || 'red'; fails++; console.warn('sync', st.err);
+      st.err = !e.message || /^(Type|Timeout|Abort)Error$/.test(e.name) ? 'red' : e.message; fails++; console.warn('sync', st.err);
       if (e.status === 401) { st.in = false; st.login = true; toast('La sesión ha caducado. Vuelve a entrar.'); }
     }
     st.busy = false; paint();
@@ -100,7 +100,7 @@ const SY = (() => {
   function next(ms) { clearTimeout(timer); if (document.hidden && ms > 5000) return; timer = setTimeout(run, ms); }
   const poke = () => { if (!st.in) return; if (st.busy) again = true; else if (!fails) next(1200); };
   document.addEventListener('visibilitychange', () => { if (!st.in) return; if (document.hidden) { if (pending().length) run(); } else run(); });
-  addEventListener('online', () => { fails = 0; run(); });
+  addEventListener('online', () => { fails = 0; run(); }); addEventListener('offline', () => paint());
   async function init() {
     try {
       const r = await call('session'); Object.assign(st, r); let solo = false; try { solo = localStorage.getItem(LSOLO); } catch (e) { }
@@ -115,7 +115,7 @@ const SY = (() => {
 })();
 
 const SYERR = { red: 'Sin conexión', sesion: 'Vuelve a entrar', 'clave-notion': 'Revisa la clave de Notion', 'sin-acceso-notion': 'Falta el permiso en Notion', notion: 'Notion no responde' };
-const syncLabel = () => { const s = SY.st; if (!s.configured) return 'En este dispositivo'; if (!s.in) return 'Desactivada'; if (s.err) return SYERR[s.err] || 'Se reintentará'; if (!s.at) return 'Sincronizando…'; const m = Math.floor((Date.now() - s.at) / 6e4); return m < 2 ? 'Al día' : `Hace ${m} min`; };
+const syncLabel = () => { const s = SY.st; if (!s.configured) return 'En este dispositivo'; if (!s.in) return 'Desactivada'; if (s.err || navigator.onLine === false) { const n = SY.pending().length; if (navigator.onLine === false || s.err === 'red') return n ? `Sin conexión · ${n} por enviar` : 'Sin conexión'; } if (s.err) return SYERR[s.err] || 'Se reintentará'; if (!s.at) return 'Sincronizando…'; const m = Math.floor((Date.now() - s.at) / 6e4); return m < 2 ? 'Al día' : `Hace ${m} min`; };
 function syncMenu() {
   const s = SY.st;
   if (!s.configured) return toast('Las tareas se quedan en este dispositivo. Haz copias de vez en cuando.');
