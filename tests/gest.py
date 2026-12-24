@@ -16,6 +16,7 @@ x,y,w,h=a.row('Revisar planos'); a.drag([(x+60,y+20),(x+100,y+20)],settle=150); 
 # izquierda: programar
 x,y,w,h=a.row('Revisar planos'); a.drag([(x+300,y+20),(x+190,y+20)],end=False); p.wait_for_timeout(200); a.shot('g3'); a.touch('touchEnd'); p.wait_for_timeout(800); ok('deslizar izda abre programar',E("UI.sheets.length")==1); a.shot('g4')
 # arrastrar la hoja para cerrar
+ok('programar es una tarjeta emergente',E("!!$('.pop')")); E("closeSheet(UI.sheets[0])"); p.wait_for_timeout(500); E("pickMove(['t3'])"); p.wait_for_timeout(700)
 b=a.box('.sheet-head'); a.drag([(200,b['y']+15),(200,b['y']+420)]); p.wait_for_timeout(700); ok('la hoja se cierra arrastrando',E("UI.sheets.length")==0)
 # izquierda del todo: papelera
 x,y,w,h=a.row('Revisar planos'); a.drag([(x+330,y+20),(x+30,y+20)],end=False); p.wait_for_timeout(200); a.shot('g5'); a.touch('touchEnd'); p.wait_for_timeout(900); ok('hasta el final: papelera',T('t3','trash')); 

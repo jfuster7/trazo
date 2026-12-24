@@ -152,6 +152,9 @@ function parseText(text, ignored = []) {
   rep(rx('cada (semana|mes|a[ñn]o)|(?:todas las (semana)s|todos los (mes|a[ñn]o)(?:e?s))'), m => setRep({ every: 1, unit: { s: 'week', m: 'month', a: 'year' }[(m[1] || m[2] || m[3])[0].toLowerCase()] }));
   rep(rx('semanalmente|quincenalmente|mensualmente|bimestralmente|trimestralmente|semestralmente|anualmente'), m => { const w = plain(m[0]); return setRep(ADV[w] ? { every: ADV[w], unit: 'month' } : w[0] === 'a' ? { every: 1, unit: 'year' } : { every: w[0] === 'q' ? 2 : 1, unit: 'week' }); });
   eat(rx(`(?:antes del?|para|l[ií]mite)(?: el)? (${DATErx})`), m => { const d = readDate(m[1]); if (d) { patch.due = d; return ['due', 'Límite ' + relDay(d).toLowerCase()]; } });
+  const nthDay = n => { if (n < 1 || n > 31) return; const T = today(), d = addMonths(T, 0, n); return d < T ? addMonths(T, 1, n) : d; }, setDue = d => { if (d) { patch.due = d; return ['due', 'Límite ' + relDay(d).toLowerCase()]; } };
+  if (!patch.due) eat(new RegExp(`(?<=^|\\s)!(${DATErx})(?![\\p{L}\\d])`, 'iu'), m => setDue(readDate(m[1])));
+  if (!patch.due) eat(rx(`(?:antes del|para el|l[ií]mite(?: el)?)(?: d[ií]a)? (\\d{1,2})${UN}`), m => setDue(nthDay(+m[1])));
   const setTime = (h, mi, part) => {
     h = +h; mi = +(mi || 0); if (h > 23 || mi > 59) return;
     if (part && h < 12 && (/tarde|noche|pm/i.test(part))) h += 12;
@@ -164,6 +167,7 @@ function parseText(text, ignored = []) {
   if (!patch.slot) eat(rx('(?:por|en) la (mañana|tarde|noche)'), m => { patch.slot = SL[m[1][0].toLowerCase()]; return ['slot', cap(m[0])]; });
   if (!patch.slot) eat(rx('esta (mañana|tarde|noche)'), m => { patch.slot = SL[m[1][0].toLowerCase()]; patch.when = today(); return ['slot', cap(m[0])]; });
   eat(rx(DATErx), m => { const d = readDate(m[0]); if (d) { patch.when = d; return ['when', relDay(d)]; } });
+  if (!patch.when) eat(rx(`el d[ií]a (\\d{1,2})${UN}|el (\\d{1,2})(?=\\s*$)`), m => { const d = nthDay(+(m[1] || m[2])); if (d) { patch.when = d; return ['when', relDay(d)]; } });
   if (!patch.when) eat(rx('alg[uú]n d[ií]a'), () => { patch.some = true; return ['when', 'Algún día']; });
   if (!patch.when && !patch.some && (patch.time || patch.slot || patch.repeat)) {
     patch.when = patch.repeat && patch.repeat.days && !patch.repeat.days.includes(D(today()).getDay()) ? nextDate(patch.repeat, today()) : today();
@@ -220,7 +224,10 @@ const byOrd = (a, b) => a.ord - b.ord, byDay = (a, b) => (a.dord ?? a.ord) - (b.
 const areas = () => all('areas').sort(byOrd);
 const alive = t => { if (t.trash) return false; const p = t.project && S.projects[t.project]; return !p || !p.trash; };
 const isOpen = t => { if (t.done && !UI.linger.has(t.id)) return false; if (!alive(t)) return false; const p = t.project && S.projects[t.project]; return !p || !p.done; };
-const openTasks = () => all('tasks').filter(isOpen);
+// Mientras una tarea está abierta conserva su sitio en la lista aunque cambie de fecha o de proyecto; al cerrarla se coloca
+const HOLD = ['when', 'some', 'due', 'slot', 'ord', 'dord', 'project', 'heading', 'area'], hold = t => HOLD.reduce((o, k) => (o[k] = t[k] === undefined ? null : t[k], o), { id: t.id });
+const held = t => UI.hold && UI.open === t.id && UI.hold.id === t.id ? { ...t, ...UI.hold } : t;
+const openTasks = () => all('tasks').filter(isOpen).map(held);
 const openProjects = () => all('projects').filter(p => !p.done && !p.trash).sort(byOrd);
 const inInbox = t => !t.project && !t.area && !t.when && !t.some;
 const isSome = t => t.some || (!t.when && t.project && S.projects[t.project] && S.projects[t.project].some);
@@ -238,7 +245,7 @@ const Q = {
   someday: () => openTasks().filter(isSome).sort(byOrd),
   log: () => [...all('tasks').filter(t => t.done && alive(t)), ...all('projects').filter(p => p.done && !p.trash).map(p => ({ ...p, isProject: true }))].sort((a, b) => b.done - a.done),
   trash: () => [...all('tasks').filter(t => t.trash), ...all('projects').filter(p => p.trash).map(p => ({ ...p, isProject: true }))].sort((a, b) => b.trash - a.trash),
-  project: id => all('tasks').filter(t => t.project === id && !t.trash),
+  project: id => all('tasks').map(held).filter(t => t.project === id && !t.trash),
   area: id => openTasks().filter(t => t.area === id && !t.project).sort(byOrd),
   tags: () => { const c = {}; (S.settings.tags || []).forEach(t => c[t] = 0); openTasks().forEach(t => (t.tags || []).forEach(g => c[g] = (c[g] || 0) + 1)); return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0], 'es')); },
 };
@@ -305,7 +312,7 @@ function toggleDone(id) {
 const placeOf = v => v.some ? 'algún día' : v.when ? relDay(v.when, true).toLowerCase() : 'sin fecha';
 function setWhen(ids, v) {
   const label = v.some || !v.when ? (ids.length > 1 ? plural(ids.length, 'tarea', 'tareas') + ': ' : '') + cap(placeOf(v)) : cap(para(v.when));
-  tx(label, put => ids.forEach(id => {
+  tx(ids.length === 1 && ids[0] === UI.open ? null : label, put => ids.forEach(id => { // con la tarea abierta, el cambio ya se ve en ella
     const t = S.tasks[id], p = { when: v.when || null, some: !!v.some };
     ['slot', 'time', 'repeat'].forEach(k => { if (k in v) p[k] = v[k]; });
     if (v.when !== t.when) p.dord = Date.now();
@@ -329,7 +336,7 @@ function dupProject(id) {
 }
 function moveTasks(ids, v) {
   const p = v.project && S.projects[v.project], a = v.area && S.areas[v.area];
-  tx(`${ids.length > 1 ? 'Movidas' : 'Movida'} a ${p || a ? (p || a).title : 'Entrada'}`, put => ids.forEach((id, i) => put('tasks', id, { project: v.project || null, heading: v.heading || null, area: v.area || null, ord: Date.now() + i, ...(!p && !a ? { when: null, some: false } : {}) })));
+  tx(ids.length === 1 && ids[0] === UI.open ? null : `${ids.length > 1 ? 'Movidas' : 'Movida'} a ${p || a ? (p || a).title : 'Entrada'}`, put => ids.forEach((id, i) => put('tasks', id, { project: v.project || null, heading: v.heading || null, area: v.area || null, ord: Date.now() + i, ...(!p && !a ? { when: null, some: false } : {}) })));
 }
 
 /* ───────── Guía de inicio (sólo cuando la persona la pide) ───────── */

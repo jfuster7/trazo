@@ -370,4 +370,11 @@ function sheetIn(el, scrim, close) {
   head.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse' || e.target.closest('button')) return; head.setPointerCapture(e.pointerId); start(e.clientX, e.clientY, head); });
   head.addEventListener('pointermove', e => e.pointerType === 'mouse' && move(e.clientX, e.clientY, e)); head.addEventListener('pointerup', e => e.pointerType === 'mouse' && end());
 }
+/* ───────── Tarjeta emergente: sale del punto que se ha tocado ───────── */
+let lastTap = null; document.addEventListener('pointerdown', e => { lastTap = [e.clientX, e.clientY]; }, true);
+function popInCard(el, scrim) {
+  const b = el.getBoundingClientRect(); if (lastTap) el.style.transformOrigin = `${clamp(lastTap[0] - b.left, 0, b.width)}px ${clamp(lastTap[1] - b.top, 0, b.height)}px`; el._sc = scrim;
+  scrim.animate({ opacity: [0, 1] }, { duration: 240, easing: 'ease-out' }); el.animate({ opacity: [0, 1] }, { duration: 140, easing: 'ease-out' }); anim(el, { transform: ['scale(.82)', 'none'] }, { duration: 420 });
+}
+function popOutCard(el, v, done) { el.style.pointerEvents = 'none'; const o = { duration: 170, easing: 'ease-in', fill: 'forwards' }; el._sc.animate({ opacity: [1, 0] }, o); el.animate(RM.matches ? { opacity: [1, 0] } : { opacity: [1, 0], transform: ['none', 'scale(.92)'] }, o).onfinish = done; }
 function sheetOut(el, v, done) { if (el._out) return; el._out = 1; el.style.pointerEvents = 'none'; el._y.to(el.offsetHeight + 40, { v: v || 0, d: 1, r: .32, done }); }
