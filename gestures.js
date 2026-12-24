@@ -51,8 +51,7 @@ function animate(snap) {
   const same = l => l.isConnected && snap.lists.has(l) && snap.lists.get(l).view === l.dataset.view;
   snap.lists.forEach((o, l) => {
     if (!l.isConnected || o.view === l.dataset.view) return;
-    const dir = +l.dataset.dir || 0, h = l.offsetHeight;
-    if (h !== o.h) { l.style.overflow = 'hidden'; anim(l, { height: [o.h + 'px', h + 'px'] }).onfinish = () => l.style.overflow = ''; }
+    const dir = +l.dataset.dir || 0; // la tarjeta toma su tamaño final desde el primer cuadro; sólo se mueve el contenido
     [...l.children].forEach(c => anim(c, { opacity: [0, 1], transform: [`translate3d(${dir * 28}px,0,0)`, 'none'] }));
   });
   if (snap.nodes.size > 260) return;

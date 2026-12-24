@@ -154,22 +154,37 @@ function parseText(text, ignored = []) {
   return { title: title || text.trim(), patch, tokens };
 }
 
-/* ───────── Emojis sugeridos por el texto ───────── */
+/* ───────── Iconos sugeridos por el texto: primero los de un solo color ───────── */
+// [palabras, emoji de antes, icono]
 const EMO = [
-  ['gym|gimnasio|entren|pesas|muscula', '🏋️'], ['correr|running|footing', '🏃'], ['despert|alarma|madrug|levantar', '⏰'], ['yoga|medita|estirar', '🧘'],
-  ['llamar|llamada|telefon', '📞'], ['correo|email|e-mail|mail|responder', '✉️'], ['reunion|meeting|seance|junta', '🗣️'], ['informe|rapport|redactar|memoria|escribir', '📝'],
-  ['plano|planos|schema|esquema|diseñ|disen|ui', '📐'], ['obra|chantier|montaje|instal', '🏗️'], ['tren|tram|cff|sbb|catenaria|linea de contacto', '🚊'], ['factura|pagar|pago|impuesto|banco|dinero', '💳'],
-  ['compra|super|mercado|comprar', '🛒'], ['regalo|cumple', '🎁'], ['navidad|arbol', '🎄'], ['cocin|receta|cena|cenar|comida|comer', '🍳'], ['cafe', '☕'], ['agua|beber', '💧'],
-  ['limpi|aspir|ordenar|fregar', '🧹'], ['lavadora|ropa|planchar', '🧺'], ['basura|recicla', '♻️'], ['planta|regar|jardin', '🪴'], ['perro|pasear', '🐕'], ['gato', '🐈'],
-  ['vuelo|avion|viaje|aeropuerto', '✈️'], ['maleta|equipaje', '🧳'], ['hotel|reserva', '🏨'], ['pasaporte|visado|documento|papeles', '🗂️'], ['coche|garaje|itv|gasolina', '🚗'], ['bici', '🚲'],
-  ['medico|doctor|cita|dentista|hospital', '🩺'], ['medicina|pastilla|farmacia|vitamina', '💊'], ['leer|libro|lectura', '📖'], ['estudi|examen|uned|curso|clase', '🎓'], ['frances|idioma|vocabulario', '🗨️'],
-  ['foto|camara|fotografia|editar', '📷'], ['musica|spotify|guitarra', '🎧'], ['pelicula|serie|cine', '🎬'], ['dormir|acostar|siesta', '😴'], ['movil|pantalla', '📵'],
-  ['codigo|app|web|programar|bug', '💻'], ['presentacion|slides|portfolio|portafolio', '🗃️'], ['enviar|mandar|compartir|entregar', '📤'], ['revisar|comprobar|verificar', '🔎'], ['planificar|plan|organizar|agenda', '📓'],
-  ['casa|piso|alquiler', '🏠'], ['llave', '🔑'], ['peluquer|cortar el pelo', '💈'], ['familia|madre|padre|abuel|suegra', '❤️'], ['fiesta|celebrar', '🎉'], ['idea', '💡'],
-].map(([r, e]) => [new RegExp('(?<![a-z])(?:' + r + ')', 'i'), e]);
-const guessEmoji = title => { const p = plain(title || ''); const h = EMO.find(([r]) => r.test(p)); return h ? h[1] : ''; };
+  ['cocin|receta', '🍳', 'cooking-pot'], ['gasto|ticket|recibo', '💳', 'receipt'],
+  ['gym|gimnasio|entren|pesas|muscula', '🏋️', 'barbell'], ['correr|running|footing', '🏃', 'person-simple-run'], ['despert|alarma|madrug|levantar', '⏰', 'alarm'], ['yoga|medita|estirar', '🧘', 'person-simple-tai-chi'],
+  ['llamar|llamada|telefon', '📞', 'phone'], ['correo|email|e-mail|mail|responder', '✉️', 'envelope-simple'], ['reunion|meeting|seance|junta', '🗣️', 'users-three'], ['informe|rapport|redactar|memoria|escribir', '📝', 'note-pencil'],
+  ['plano|planos|schema|esquema|diseñ|disen|ui', '📐', 'blueprint'], ['obra|chantier|montaje|instal', '🏗️', 'crane-tower'], ['tren|tram|cff|sbb|catenaria|linea de contacto', '🚊', 'train-regional'], ['factura|pagar|pago|impuesto|banco|dinero', '💳', 'credit-card'],
+  ['compra|super|mercado|comprar', '🛒', 'shopping-cart-simple'], ['regalo|cumple', '🎁', 'gift'], ['navidad|arbol', '🎄', 'tree-evergreen'], ['cocin|receta|cena|cenar|comida|comer', '🍳', 'fork-knife'], ['cafe', '☕', 'coffee'], ['agua|beber', '💧', 'drop'],
+  ['limpi|aspir|ordenar|fregar', '🧹', 'broom'], ['lavadora|ropa|planchar', '🧺', 'washing-machine'], ['basura|recicla', '♻️', 'recycle'], ['planta|regar|jardin', '🪴', 'potted-plant'], ['perro|pasear', '🐕', 'dog'], ['gato', '🐈', 'cat'],
+  ['vuelo|avion|viaje|aeropuerto', '✈️', 'airplane-tilt'], ['maleta|equipaje', '🧳', 'suitcase-rolling'], ['hotel|reserva', '🏨', 'bed'], ['pasaporte|visado|documento|papeles', '🗂️', 'cardholder'], ['coche|garaje|itv|gasolina', '🚗', 'car'], ['bici', '🚲', 'bicycle'],
+  ['medico|doctor|cita|dentista|hospital', '🩺', 'stethoscope'], ['medicina|pastilla|farmacia|vitamina', '💊', 'pill'], ['leer|libro|lectura', '📖', 'book-open'], ['estudi|examen|uned|curso|clase', '🎓', 'graduation-cap'], ['frances|idioma|vocabulario', '🗨️', 'translate'],
+  ['foto|camara|fotografia|editar', '📷', 'camera'], ['musica|spotify|guitarra', '🎧', 'headphones'], ['pelicula|serie|cine', '🎬', 'film-slate'], ['dormir|acostar|siesta', '😴', 'moon'], ['movil|pantalla', '📵', 'device-mobile-slash'],
+  ['codigo|app|web|programar|bug', '💻', 'code'], ['presentacion|slides|portfolio|portafolio', '🗃️', 'presentation-chart'], ['enviar|mandar|compartir|entregar', '📤', 'paper-plane-tilt'], ['revisar|comprobar|verificar', '🔎', 'magnifying-glass'], ['planificar|plan|organizar|agenda', '📓', 'notebook'],
+  ['casa|piso|alquiler', '🏠', 'house'], ['llave', '🔑', 'key'], ['peluquer|pelo', '💈', 'scissors'], ['familia|madre|padre|abuel|suegra', '❤️', 'users-four'], ['fiesta|celebrar', '🎉', 'confetti'], ['idea', '💡', 'lightbulb'],
+].map(([r, e, g]) => [new RegExp('(?<![a-z])(?:' + r + ')', 'i'), e, ':' + g]);
+const ruleOf = title => { const p = plain(title || ''); return EMO.find(([r]) => r.test(p)); };
+// si ninguna regla encaja, se busca cada palabra entre las de los iconos
+const VAGUE = new Set('dia hora hoy manana semana datos tiempo sitio lugar bien nuevo nueva persona ver mirar punto lista tarea tareas marca caja base dia uno sin con para por aviso no mas'.split(' '));
+const WORDS = new Map(); GLYPH_SETS.forEach(([, L]) => L.forEach(([n, k]) => plain(k).split(' ').forEach((w, i) => { if (w.length < 3 || VAGUE.has(w)) return; const o = WORDS.get(w); if (!o || i < o[1]) WORDS.set(w, [':' + n, i]); })));
+const known = new Map();
+function guessIcon(title) {
+  if (!title) return ''; if (known.has(title)) return known.get(title);
+  const h = ruleOf(title); let g = h ? h[2] : '';
+  if (!g) { let best = 9; for (const w of plain(title).split(/[^a-z0-9ñ]+/)) for (const x of [w, w.replace(/s$/, ''), w.replace(/es$/, '')]) { const f = WORDS.get(x); if (f && f[1] < best) { g = f[0]; best = f[1]; break; } } }
+  if (known.size > 800) known.clear(); known.set(title, g); return g;
+}
 const LEAD = /^(\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic}\uFE0F?)*)\s*/u;
-const emojiOf = t => t.emoji === '-' ? '' : t.emoji || (S.settings.autoEmoji ? guessEmoji(t.title) : '');
+const emojiOf = t => t.emoji === '-' ? '' : t.emoji || (S.settings.autoEmoji ? guessIcon(t.title) : '');
+// proyectos y áreas: lo elegido a mano se respeta; lo que puso la app sola pasa a un solo color
+const autoIco = o => !o.emoji || !o.own && (o.emoji === '📁' || o.emoji === '🗂️' || o.emoji === (ruleOf(o.title) || [])[1]);
+const icoOf = (o, area) => autoIco(o) ? guessIcon(o.title) || (area || !('headings' in o) ? ':folder-open' : ':folder') : o.emoji;
 
 /* ───────── Estado ───────── */
 const DEFAULTS = { name: '', avatar: '🙂', avatarBg: '#ffe45c', mode: 'auto', weekStart: 1, autoEmoji: true, slots: true, cards: true, badge: true };
@@ -178,7 +193,7 @@ const KINDS = ['tasks', 'projects', 'areas'];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const newTask = p => ({ id: uid(), title: '', notes: '', emoji: '', check: [], when: null, some: false, slot: '', time: null, due: null, repeat: null, project: null, heading: null, area: null, tags: [], ord: Date.now(), dord: Date.now(), created: Date.now(), done: null, trash: null, ...p });
-const newProject = p => ({ id: uid(), title: '', notes: '', emoji: '📁', color: 0, area: null, due: null, when: null, some: false, headings: [], ord: Date.now(), created: Date.now(), done: null, trash: null, ...p });
+const newProject = p => ({ id: uid(), title: '', notes: '', emoji: '', color: 0, area: null, due: null, when: null, some: false, headings: [], ord: Date.now(), created: Date.now(), done: null, trash: null, ...p });
 
 /* ───────── Selectores ───────── */
 const all = k => Object.values(S[k]);
@@ -301,17 +316,17 @@ function moveTasks(ids, v) {
 /* ───────── Guía de inicio (sólo cuando la persona la pide) ───────── */
 function guideDocs() {
   const pid = 'guia-' + uid(), h1 = uid(), h2 = uid(), T = today(), t0 = Date.now(); let i = 0;
-  const p = newProject({ id: pid, title: 'Conoce Trazo', emoji: '👋', color: 1, notes: 'Un recorrido corto por los gestos. Cuando termines, complétalo o tíralo a la papelera.', headings: [{ id: h1, title: 'Gestos' }, { id: h2, title: 'Organizar' }] });
+  const p = newProject({ id: pid, title: 'Conoce Trazo', emoji: ':hand-waving', color: 1, notes: 'Un recorrido corto por los gestos. Cuando termines, complétalo o tíralo a la papelera.', headings: [{ id: h1, title: 'Gestos' }, { id: h2, title: 'Organizar' }] });
   const mk = (title, emoji, x) => newTask({ title, emoji, project: pid, heading: h1, ord: t0 + ++i, dord: t0 + i, ...x });
   return { project: p, tasks: [
-    mk('Toca el cuadro para completar', '👆', { when: T, slot: 'am' }),
-    mk('Desliza a la derecha para completar', '👉', { when: T, slot: 'am' }),
-    mk('Desliza a la izquierda para programar', '🗓️', { when: T, slot: 'pm', notes: 'Si sigues deslizando hasta el final, va a la papelera.' }),
-    mk('Mantén pulsada y arrástrame a otro día', '✋', { when: T, slot: 'pm', notes: 'Suéltala sobre un día de la semana, o muévela de sitio dentro de la lista.' }),
-    mk('Arrastra el botón + hasta la lista', '➕', { when: T, slot: 'eve', notes: 'La tarea nueva nace justo donde la sueltas.' }),
-    mk('Escribe «Llamar a Ana mañana a las 10»', '💬', { heading: h2, notes: 'La fecha, la hora, la repetición, #etiquetas y @proyectos se entienden solos.' }),
-    mk('Crea tu primer proyecto', '📁', { heading: h2, check: [{ id: 'a', t: 'Ponle nombre, icono y color', d: false }, { id: 'b', t: 'Añade secciones', d: false }, { id: 'c', t: 'Ponle fecha límite', d: false }] }),
-    mk('Agrupa proyectos en áreas', '🗂️', { heading: h2 }),
+    mk('Toca el cuadro para completar', ':check-square', { when: T, slot: 'am' }),
+    mk('Desliza a la derecha para completar', ':thumbs-up', { when: T, slot: 'am' }),
+    mk('Desliza a la izquierda para programar', ':calendar-blank', { when: T, slot: 'pm', notes: 'Si sigues deslizando hasta el final, va a la papelera.' }),
+    mk('Mantén pulsada y arrástrame a otro día', ':push-pin', { when: T, slot: 'pm', notes: 'Suéltala sobre un día de la semana, o muévela de sitio dentro de la lista.' }),
+    mk('Arrastra el botón + hasta la lista', ':sparkle', { when: T, slot: 'eve', notes: 'La tarea nueva nace justo donde la sueltas.' }),
+    mk('Escribe «Llamar a Ana mañana a las 10»', ':chat-circle-dots', { heading: h2, notes: 'La fecha, la hora, la repetición, #etiquetas y @proyectos se entienden solos.' }),
+    mk('Crea tu primer proyecto', ':folder', { heading: h2, check: [{ id: 'a', t: 'Ponle nombre, icono y color', d: false }, { id: 'b', t: 'Añade secciones', d: false }, { id: 'c', t: 'Ponle fecha límite', d: false }] }),
+    mk('Agrupa proyectos en áreas', ':folder-open', { heading: h2 }),
   ] };
 }
 function seedGuide() { const g = guideDocs(); tx('Guía añadida', put => { put('projects', g.project.id, g.project); g.tasks.forEach(t => put('tasks', t.id, t)); }); }

@@ -19,7 +19,7 @@ const SY = (() => {
   const keys = () => ['meta/settings', ...KINDS.flatMap(k => Object.keys(S[k]).map(id => k + '/' + id))];
   // lo que el widget necesita y no está en la propia tarea
   function extra(key, v) {
-    if (!key.startsWith('tasks/')) return key.startsWith('projects/') ? { i: v.emoji || '', p: '', h: false } : null;
+    if (!key.startsWith('tasks/')) return key.startsWith('projects/') ? { i: icoOf(v), p: '', h: false } : null;
     const p = v.project && S.projects[v.project], a = v.area && S.areas[v.area];
     return { i: emojiOf(v) || '', p: (p || a || {}).title || '', h: !!(p && (p.done || p.trash)) };
   }

@@ -23,7 +23,7 @@ A=dev(); ok('pide contraseña',A.locator('.login').count()==1); A.screenshot(pat
 A.locator('#pw').fill('mala'); A.locator('.login .pillb').click(); A.wait_for_timeout(1300); ok('contraseña mala',A.locator('.login .err').inner_text()=='Esa no es la contraseña.',A.locator('.login .err').inner_text())
 A.evaluate(open(ROOT+'/tests/seed.js').read()); A.wait_for_timeout(300); n=A.evaluate('all("tasks").length+all("projects").length+all("areas").length')
 enter(A); r=rows(); ok('sube lo que había',len(r)==n+1,(len(r),n+1)); ok('sin nada pendiente',A.evaluate('SY.pending().length')==0,A.evaluate('JSON.stringify(SY.pending()).slice(0,900)'))
-ok('proyecto e icono en la fila',r['tasks/t3']['proyecto']=='Dossier de montaje' and r['tasks/t2']['icono']=='🏋️',r['tasks/t2'])
+ok('proyecto e icono en la fila',r['tasks/t3']['proyecto']=='Dossier de montaje' and r['tasks/t2']['icono']==':barbell',r['tasks/t2'])
 c0=tst()['calls']; sync(A); ok('si no hay cambios, una sola consulta',tst()['calls']-c0==1,tst()['calls']-c0)
 # segundo dispositivo
 B=dev(True); B.screenshot(path='/tmp/s2.png'); enter(B); ok('otro dispositivo ve lo mismo',B.evaluate('canon(S.tasks)')==A.evaluate('canon(S.tasks)') and B.evaluate('S.settings.name')=='Juanjo'); ok('segundo no reenvía',B.evaluate('SY.pending().length')==0,B.evaluate('JSON.stringify(SY.pending()).slice(0,600)'))
