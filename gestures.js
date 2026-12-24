@@ -262,14 +262,15 @@ function fabUp(cancel) {
   el._s[2].to(1); if (!f.moved) return; // el toque simple llega como click: así el teclado de iOS se abre y conserva el foco
   hush(); el.classList.remove('fly'); document.body.classList.remove('dragging'); f.day && f.day.classList.remove('over');
   el._s[0].to(0, { v: vx }); el._s[1].to(0, { v: vy });
-  let preset = null;
+  let preset = null, at = null;
   if (!cancel && f.day) preset = { when: f.day.dataset.day };
   else if (!cancel && f.list && f.to >= 0) {
     const o = f.items.slice(); o.splice(f.to, 0, { n: { dataset: {} } }); const nb = neighbours(o, f.to), k = f.list.dataset.drop, fld = k === 'day' ? 'dord' : 'ord';
     preset = { [fld]: between(S.tasks[nb.prev], S.tasks[nb.next], fld) }; if (k === 'day') preset.slot = nb.group || ''; if (k === 'project') preset.heading = nb.group || null;
+    const i = f.items[f.to] || f.items[f.to - 1]; if (i) at = { n: i.n, end: !f.items[f.to] };
   }
   if (f.items) clean(f.items); if (f.mark) { f.mark.remove(); f.list.style.paddingBottom = ''; } release();
-  if (preset) openQuick(preset);
+  if (preset) openQuick(preset, at);
 }
 
 /* ───────── Páginas apiladas: entrar y volver arrastrando ───────── */

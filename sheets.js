@@ -154,27 +154,67 @@ function SelBar() {
   return html`<div class="selbar"><div class="sb-h"><button class="tb" onClick=${endSel}>Cancelar</button><b>${n ? plural(n, 'seleccionada', 'seleccionadas') : 'Toca las tareas'}</b><button class="tb" onClick=${() => { const L = [...new Set($$('.page:not([hidden])').pop().querySelectorAll('.row:not(.ghost)'))].map(r => r.dataset.id); UI.sel = n === L.length ? new Set() : new Set(L); commit({ anim: false }); }}>Todas</button></div><div class="sb-b">${B('check', 'Hecha', () => { UI.sel = null; tx(plural(n, 'completada', 'completadas'), put => ids.forEach(i => !S.tasks[i].repeat && put('tasks', i, { done: Date.now() }))); ids.filter(i => S.tasks[i].repeat).forEach(toggleDone); })}${B('calendar-days', 'Programar', () => pickWhen(ids))}${B('folder', 'Mover', () => pickMove(ids))}${B('tag', 'Etiquetar', () => pickTags([], v => { UI.sel = null; tx('Etiquetas añadidas', put => ids.forEach(i => put('tasks', i, { tags: [...new Set([...(S.tasks[i].tags || []), ...v])] }))); }))}${B('trash-2', 'Eliminar', () => { UI.sel = null; trashTasks(ids); })}</div></div>`;
 }
 
+/* ───────── Tarjeta de tarea nueva: dentro de la página ───────── */
+// La lista abre un hueco donde irá la tarea y la tarjeta se coloca justo encima, por delante del velo. La tarjeta nace
+// en su sitio definitivo; si el teclado fuera a taparla, lo que se desplaza es la página.
+function seatFor(at) { // at: { n, end } al soltar el botón + entre dos tareas; si no, el primer sitio de la página
+  const pg = $$('.page:not([hidden])').pop(), sc = $('.scroll', pg), wr = $('.wrap', sc), list = $('.list', pg), bar = $('.bar', sc);
+  const n = at ? at.n : list || [...wr.children].find(x => !x.matches('header, .find')), prop = at ? (at.end ? 'marginBottom' : 'marginTop') : list ? 'paddingTop' : 'marginTop';
+  const b = n.getBoundingClientRect(), R = (n.closest('.card') || n).getBoundingClientRect(), base = parseFloat(getComputedStyle(n)[prop]) || 0, st = parseFloat(getComputedStyle(wr).paddingTop) || 0;
+  return { sc, wr, n, prop, base, y: at && at.end ? b.bottom + 6 : b.top + 6, x: R.left - 4, w: R.width + 8, low: bar ? bar.getBoundingClientRect().bottom - 4 : Math.max(12, st - 8), from: sc.scrollTop, pad: parseFloat(getComputedStyle(wr).paddingBottom) };
+}
+function sit(c, el, bg, inn) {
+  const s = c.seat, vv = window.visualViewport, touch = matchMedia('(pointer: coarse)').matches; let h = el.offsetHeight, known = false;
+  const room = () => known ? vv.height + vv.offsetTop - 8 : touch ? innerHeight * .53 : innerHeight - 24; // hasta dónde llega lo visible con el teclado abierto
+  const place = extra => {
+    const top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra))); if (top === s.top) return;
+    s.top = top; el.style.top = top + 'px'; const to = Math.max(0, s.from + s.y - top), miss = to + s.sc.clientHeight - s.sc.scrollHeight;
+    if (miss > 0) s.wr.style.paddingBottom = s.pad + (s.more = (s.more || 0) + miss) + 'px';
+    if (!s.sp) s.sp = new Spring(s.from, y => { s.sc.scrollTop = y; }, { r: .4 }); s.sp.to(to);
+  };
+  const gap = () => { s.n.style[s.prop] = s.base + h + 18 + 'px'; };
+  Object.assign(el.style, { left: s.x + 'px', right: 'auto', width: s.w + 'px', maxWidth: 'none', margin: 0 }); h = el.offsetHeight;
+  if (s.prop !== 'paddingTop') s.n.style.transition = 'margin .34s var(--ease)';
+  gap(); place(46); // sitio de sobra para una línea de etiquetas
+  const grow = () => { const n = el.offsetHeight; if (n === h) return; h = n; gap(); place(0); }, view = () => { known = vv.height < innerHeight - 120; if (known) place(0); };
+  const ro = new ResizeObserver(grow); ro.observe(el); vv && vv.addEventListener('resize', view);
+  bg.style.transformOrigin = '50% 0'; anim(bg, { opacity: [0, 1, 1], transform: ['scale(.97,.45)', 'none'] }); inn.animate({ opacity: [0, 0, 1] }, { duration: 240, easing: 'ease-out' });
+  return () => { ro.disconnect(); vv && vv.removeEventListener('resize', view); };
+}
+function unseat(c) { // el hueco se cierra a la vez que entra la tarea guardada
+  const s = c.seat, now = s.sc.scrollTop, to = c.saved ? Math.min(now, s.from) : s.from; s.n.style[s.prop] = '';
+  const fin = () => { s.wr.style.paddingBottom = ''; if (s.prop !== 'paddingTop') s.n.style.transition = ''; };
+  if (Math.abs(to - now) > 1) (s.sp || new Spring(now, y => { s.sc.scrollTop = y; }, { r: .4 })).to(to, { done: fin }); else setTimeout(fin, 380);
+}
+
 /* ───────── Tarjeta superior: siempre por encima del teclado ───────── */
 let lastFocus = null;
 function openCard(c, focus) { closeTask(false); lastFocus = document.activeElement; c.id = uid(); UI.card = c; commit(); const i = $(focus); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) { } } }
-function closeCard() { const c = UI.card; if (!c || c.out) return; c.out = 1; const el = $('.tcard'), sc = $('.scrim.k'); document.activeElement && document.activeElement.blur(); const fin = () => { if (UI.card === c) { UI.card = null; commit({ anim: false }); } }; if (!el) return fin(); anim(sc, { opacity: [1, 0] }, { duration: 200, easing: 'ease-out', fill: 'forwards' }); anim(el, { opacity: [1, 0], transform: ['none', 'translateY(-14px) scale(.96)'] }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; }
+function closeCard() { const c = UI.card; if (!c || c.out) return; c.out = 1; const el = $('.tcard'), sc = $('.scrim.k'); document.activeElement && document.activeElement.blur(); if (c.seat) unseat(c); const fin = () => { if (UI.card === c) { UI.card = null; commit({ anim: false }); } }; if (!el) return fin(); anim(sc, { opacity: [1, 0] }, { duration: 200, easing: 'ease-out', fill: 'forwards' }); anim(el, { opacity: [1, 0], ...(c.seat ? {} : { transform: ['none', 'translateY(-14px) scale(.96)'] }) }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; }
 function TCard({ c }) {
   // sólo se mueve el fondo: si se escalara la tarjeta entera, el cursor de iOS aparecería primero donde nace la animación
   const el = useRef(), bg = useRef(), inn = useRef();
   useLayoutEffect(() => {
+    if (c.seat) return sit(c, el.current, bg.current, inn.current);
     const f = $('.fab'), b = f && f.getBoundingClientRect(), r = el.current.getBoundingClientRect();
     bg.current.style.transformOrigin = b ? `${b.left + b.width / 2 - r.left}px ${b.top + b.height / 2 - r.top}px` : '50% 100%';
     anim(bg.current, { opacity: [0, 1, 1], transform: ['scale(.35)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 1000 });
     inn.current.animate({ opacity: [0, 0, 1] }, { duration: 260, easing: 'ease-out' });
   }, []);
-  return html`<div class="layer top"><div class="scrim k" onPointerDown=${e => { e.preventDefault(); hush(); c.leave ? c.leave() : closeCard(); }}></div><div class="tcard" role="dialog" aria-modal="true" aria-label=${c.title} ref=${el}><i class="tbg" ref=${bg}></i><div class="tin" ref=${inn}><${c.body} c=${c} /></div></div></div>`;
+  return html`<div class="layer top"><div class=${'scrim k' + (c.seat ? ' soft' : '')} onPointerDown=${e => { e.preventDefault(); hush(); c.leave ? c.leave() : closeCard(); }}></div><div class="tcard" role="dialog" aria-modal="true" aria-label=${c.title} ref=${el}><i class="tbg" ref=${bg}></i><div class="tin" ref=${inn}><${c.body} c=${c} /></div></div></div>`;
 }
 
 function here() { // lo que se crea hereda el lugar donde estás
   const p = UI.stack[UI.stack.length - 1]; if (p) return p.type === 'project' ? { project: p.id } : p.type === 'area' ? { area: p.id } : p.type === 'someday' ? { some: true } : p.type === 'upcoming' ? { when: addDays(today(), 1) } : {};
   return UI.tab === 'hoy' && UI.seg !== 'loose' ? { when: UI.day < today() ? today() : UI.day } : {};
 }
-const openQuick = preset => openCard({ title: 'Nueva tarea', body: Quick, preset: { ...here(), ...preset } }, '#q-title');
+function openQuick(preset, at) {
+  const hoy = UI.tab === 'hoy' && !UI.stack.length;
+  if (hoy && UI.seg !== 'loose' && (UI.seg === 'done' || UI.day < today())) { if (UI.day < today()) UI.day = today(); UI.seg = 'todo'; commit({ anim: false }); } // la tarea va a la lista de lo pendiente
+  const p = { ...here(), ...preset }, fld = hoy && UI.seg === 'todo' ? 'dord' : 'ord';
+  if (p[fld] == null) { const L = fld === 'dord' ? Q.day(UI.day) : openTasks(); if (L.length) p[fld] = Math.min(...L.map(t => t[fld] ?? t.ord)) - 1000; } // se queda la primera, donde estaba la tarjeta
+  openCard({ title: 'Nueva tarea', body: Quick, preset: p, seat: seatFor(at) }, '#q-title');
+}
 function fabTap(el) { // dentro de un proyecto o una lista, + crea una tarea ahí; en las páginas principales y las áreas se elige qué crear
   const p = UI.stack[UI.stack.length - 1]; if (p && p.type !== 'area') return openQuick({});
   menu(el, [{ icon: 'circle-check', label: 'Nueva tarea', fn: () => openQuick({}) }, { icon: 'folder-plus', label: 'Nuevo proyecto', fn: () => editProject(null, p ? { area: p.id } : {}) }, !p && { icon: 'square-dashed', label: 'Nueva área', fn: () => editArea() }]);
@@ -191,7 +231,7 @@ function Quick({ c }) {
   const save = () => {
     const now = $('#q-title').value.replace(/\n/g, ' '); if (!now.trim()) return closeCard();
     const { m, val, title } = calc(now), t = newTask({ ...val, title, notes: nref.current, emoji: man.emoji || (m && m[1]) || '' }); if (t.time && t.when) t.dord = timedOrder(t);
-    tick(); closeCard(); const seen = t.when ? (t.when === UI.day || (UI.day === today() && t.when <= UI.day)) && UI.tab === 'hoy' && !UI.stack.length : false;
+    tick(); c.saved = true; closeCard(); const seen = t.when ? (t.when === UI.day || (UI.day === today() && t.when <= UI.day)) && UI.tab === 'hoy' && !UI.stack.length : false;
     S.tasks[t.id] = t; touch('tasks/' + t.id);
     const inCtx = seen || (UI.stack.length && (t.project && UI.stack[UI.stack.length - 1].id === t.project || t.area && UI.stack[UI.stack.length - 1].id === t.area));
     commit(); if (!inCtx) { const w = t.when ? para(t.when) : 'en ' + (t.some ? 'Algún día' : (S.projects[t.project] || S.areas[t.area] || { title: 'Entrada' }).title); toast('Guardada ' + w, () => { delete S.tasks[t.id]; touch('tasks/' + t.id); commit(); }); }

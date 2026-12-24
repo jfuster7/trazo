@@ -58,7 +58,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; font-size: inherit } small { fo
 
 /* ── Tarjetas ── */
 .card { background: var(--card); border-radius: 26px; box-shadow: var(--sh) }
-.main { padding: 16px 8px 10px; transition: background .25s, box-shadow .25s } .main:has(.empty) { background: none; box-shadow: none } .main:has(.empty) > .seg:not(.tabs) { background: light-dark(#e6e6e8, #232327) } .main, .pc-in { overflow: clip } .dragging .main, .dragging .pc-in { overflow: visible } .list { transition: padding-bottom .32s var(--ease) } .main.np { padding-top: 8px }
+.main { padding: 16px 8px 10px; transition: background .25s, box-shadow .25s } .main:has(.empty) { background: none; box-shadow: none } .main:has(.empty) > .seg:not(.tabs) { background: light-dark(#e6e6e8, #232327) } .main, .pc-in { overflow: clip } .dragging .main, .dragging .pc-in { overflow: visible } .list { transition: padding .34s var(--ease) } .main.np { padding-top: 8px }
 .week { overflow: hidden; padding: 11px 9px }
 .strip { overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain } .strip::-webkit-scrollbar, .cal-s::-webkit-scrollbar, .hs::-webkit-scrollbar { display: none }
 .strip-in { position: relative; display: flex }
@@ -159,7 +159,7 @@ h1, h2, h3, p { margin: 0; font-weight: inherit; font-size: inherit } small { fo
 
 /* ── Capas ── */
 .tcard, .sheet { --fill: light-dark(#f2f2f3, #36363b) }
-.layer { position: fixed; inset: 0; z-index: 60 } .layer.top { z-index: 58 } .layer.top:has(.menu) { z-index: 70 } .scrim { position: absolute; inset: 0; background: light-dark(rgb(20 20 22/.32), rgb(0 0 0/.6)); touch-action: none } .scrim.clear { background: none } .scrim.k { animation: fade .25s } @keyframes fade { from { opacity: 0 } }
+.layer { position: fixed; inset: 0; z-index: 60 } .layer.top { z-index: 58 } .layer.top:has(.menu) { z-index: 70 } .scrim { position: absolute; inset: 0; background: light-dark(rgb(20 20 22/.32), rgb(0 0 0/.6)); touch-action: none } .scrim.clear { background: none } .scrim.soft { background: light-dark(rgb(20 20 22/.22), rgb(0 0 0/.44)) } .scrim.k { animation: fade .25s } @keyframes fade { from { opacity: 0 } }
 .sheet { position: absolute; left: 0; right: 0; bottom: 0; margin: 0 auto; max-width: 520px; max-height: calc(100% - var(--st) - 24px); display: flex; flex-direction: column; background: light-dark(#f7f7f8, #1a1a1c); border-radius: 30px 30px 0 0; box-shadow: var(--sh2); will-change: transform } .sheet::after { content: ""; position: absolute; top: calc(100% - 1px); left: 0; right: 0; height: 60vh; background: inherit }
 .sheet-head { padding: 8px 10px 0; touch-action: none; flex: none } .grab { display: block; width: 38px; height: 5px; border-radius: 9px; background: var(--faint); margin: 0 auto 2px } .sheet-head h2 { font-size: 17px; font-weight: 560; letter-spacing: -.018em } .sheet-head s { width: 72px } .sheet-body { overflow: hidden auto; overscroll-behavior: contain; padding: 6px 16px max(calc(var(--sb) + 10px), 22px); scrollbar-width: none }
 .opts { background: light-dark(#fff, #242427); border-radius: 22px; padding: 2px 16px; margin-bottom: 12px } .opts .sub { padding-left: 34px; min-height: 46px; color: var(--ink2) } .opts .hd { font-weight: 560 } .opts .li > .ic:last-child { color: var(--ink) } .opts .emo { width: 22px; text-align: center }
