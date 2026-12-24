@@ -128,7 +128,7 @@ function Login() {
     e.preventDefault(); const v = ref.current.value; if (!v || busy) return; setBusy(true); setErr('');
     try { await SY.enter(v); } catch (x) { setBusy(false); setErr({ incorrecta: 'Esa no es la contraseña.', espera: 'Demasiados intentos. Espera unos minutos.', corta: 'La contraseña guardada en Vercel es demasiado corta.' }[x.message] || 'No hay conexión. Inténtalo otra vez.'); if (x.message === 'incorrecta') { ref.current.select(); anim(ref.current.closest('label'), { transform: ['none', 'translateX(-7px)', 'translateX(6px)', 'translateX(-3px)', 'none'] }, { duration: 320 }); } }
   };
-  return html`<div class="layer login"><form onSubmit=${go}><img src="icons/trazo-192.png" width="72" height="72" alt="" /><h1>Trazo</h1><p class="serif">Tus tareas, en todos tus dispositivos</p>
+  return html`<div class="layer login"><form onSubmit=${go}><img src="icons/logo-192.png" width="72" height="72" alt="" /><h1>Trazo</h1><p class="serif">Tus tareas, en todos tus dispositivos</p>
     ${weak ? html`<p class="note">La contraseña guardada en Vercel necesita al menos ${weak} caracteres. Cámbiala allí y vuelve a publicar.</p>` : html`<input type="text" name="username" autocomplete="username" value="trazo" hidden readonly /><label class="find"><${Ic} n="shield-check" s=${19} w=${2} /><input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Contraseña" aria-label="Contraseña" enterkeyhint="go" ref=${ref} /></label><button class="pillb" type="submit" disabled=${busy}>${busy ? 'Entrando…' : 'Entrar'}</button>`}
     <p class="err" role="alert">${err}</p><button type="button" class="tb" onClick=${() => SY.solo()}>Usar sin sincronizar</button></form></div>`;
 }

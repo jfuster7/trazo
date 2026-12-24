@@ -17,7 +17,9 @@ function em1(e) {
   return d ? html`<svg class="gl" viewBox=${nav ? '1.5 1.5 21 21' : '0 0 256 256'} fill="currentColor" fill-rule=${nav ? 'evenodd' : null} aria-hidden="true"><path d=${d} /></svg>` : '';
 }
 const TINT = ['#e4e4e4', '#d8f3dc', '#dedcfb', '#cfd5fb', '#fde2d3', '#fff0b8', '#fbd9e6', '#cdeef2'];
-const fit = el => { if (!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
+// un título que al ampliarse saltaría a otra línea se queda a su tamaño, para que las palabras no cambien de sitio
+const snug = el => { const n = (l, p) => Math.round((el.scrollHeight - p) / l), a = n(24, 16); if (a < 2) return; el.classList.add('sm'); if (n(23, 16) >= a) el.classList.remove('sm'); };
+const fit = el => { if (!el) return; el.style.height = 'auto'; if (!el._sn && el.classList.contains('ed-ti')) { el._sn = 1; snug(el); } el.style.height = el.scrollHeight + 'px'; };
 // las cajas de texto se miden cuando ya están en el documento
 const toFit = new Set(), later = new Set(), fitAll = () => { toFit.forEach(e => e.isConnected && fit(e)); toFit.clear(); const L = [...later]; later.clear(); L.forEach(f => f()); };
 const once = (v, after) => el => { if (!el || el._i) return; el._i = 1; el.value = v; toFit.add(el); requestAnimationFrame(fitAll); after && later.add(() => after(el)); };
@@ -50,7 +52,9 @@ function Seg({ items, value, onPick, cls = '', label }) {
 const Switch = ({ on, onFlip, label }) => html`<button class=${'sw-t' + (on ? ' on' : '')} role="switch" aria-checked=${!!on} aria-label=${label} onClick=${() => { tick(); onFlip(!on); }}><i></i></button>`;
 
 /* ───────── Casilla: conserva su forma al completar ───────── */
-const Chk = ({ on, onTap, label, cls = '' }) => html`<button class=${'chk ' + cls + (on ? ' on' : '')} role="checkbox" aria-checked=${!!on} aria-label=${label} onClick=${e => { e.stopPropagation(); onTap(); }}><i><svg viewBox="0 0 24 24" width="13" height="13"><path d="M5.5 12.6l4.2 4.2L18.6 7.6" pathLength="1" /></svg></i></button>`;
+// Casilla: el contorno es un trazo, así mide lo mismo en los lados y en las esquinas
+const BW = 2.5, Box = ({ round }) => html`<i><svg viewBox="0 0 15 15"><rect x=${BW / 2} y=${BW / 2} width=${15 - BW} height=${15 - BW} rx=${round ? 7.5 - BW / 2 : 4.5 - BW / 2} /><path d="M5.5 12.6l4.2 4.2L18.6 7.6" transform="translate(2.25 2.25) scale(.4375)" pathLength="1" /></svg></i>`;
+const Chk = ({ on, onTap, label, cls = '' }) => html`<button class=${'chk ' + cls + (on ? ' on' : '')} role="checkbox" aria-checked=${!!on} aria-label=${label} onClick=${e => { e.stopPropagation(); onTap(); }}><${Box} round=${/round/.test(cls)} /></button>`;
 
 /* ───────── Fila de tarea ───────── */
 function metaOf(t, ctx) {
@@ -71,7 +75,7 @@ function Row({ t, ctx = {}, g = '' }) {
   return html`<div class=${'row' + (t.done ? ' done' : '') + (ctx.ghost ? ' ghost' : '') + (sel ? ' sel' : '')} data-id=${t.id} data-k=${ctx.ghost ? null : 'r'} data-fixed=${ctx.trash ? 1 : null}>
     <div class="row-bg" aria-hidden="true"><span class="a-done"><${Ic} n="check" s=${18} w=${2.6} /></span><span class="a-when"><${Ic} n="calendar-days" s=${18} w=${2} /></span><span class="a-trash"><${Ic} n="trash-2" s=${18} w=${2} /></span></div>
     <div class="row-in" onClick=${e => { e.stopPropagation(); tap(); }}>
-      ${UI.sel && !ctx.ghost ? html`<span class=${'pick' + (sel ? ' on' : '')}><${Ic} n="check" s=${13} w=${3} /></span>` : ctx.ghost ? html`<span class="chk"><${Ic} n="repeat" s=${15} w=${2} /></span>` : html`<${Chk} on=${t.done} cls=${ctx.round ? 'round' : ''} label=${'Completar ' + t.title} onTap=${() => ctx.trash ? trashMenu(t, 'tasks') : toggleDone(t.id)} />`}
+      ${UI.sel && !ctx.ghost ? html`<span class=${'chk pick' + (sel ? ' on' : '')}><${Box} round /></span>` : ctx.ghost ? html`<span class="chk"><${Ic} n="repeat" s=${15} w=${2} /></span>` : html`<${Chk} on=${t.done} cls=${ctx.round ? 'round' : ''} label=${'Completar ' + t.title} onTap=${() => ctx.trash ? trashMenu(t, 'tasks') : toggleDone(t.id)} />`}
       <div class="tx" role="button" tabindex="0" onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); tap(); } if (e.key === ' ') { e.preventDefault(); toggleDone(t.id); } }}><div class="ti">${em ? html`<span class="emo">${em1(em)}</span>` : ''}<span class="tt">${t.title || 'Sin título'}</span></div>${meta.length ? html`<div class="me">${meta}</div>` : ''}</div>
       <div class="rt">${t.notes ? html`<${Ic} n="list" s=${13} w=${2} c="hasn" />` : ''}${t.repeat && !ctx.ghost ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${t.time ? html`<span>${t.time}</span>` : ''}${t.due ? html`<${Due} d=${t.due} done=${t.done} />` : ''}</div>
       ${ctx.quick && !t.done && !UI.sel ? html`<button class="quick" aria-label=${'Pasar a ' + relDay(ctx.quick, true)} onClick=${e => { e.stopPropagation(); dayPop(ctx.quick); setWhen([t.id], { when: ctx.quick }); }}><${Ic} n="plus" s=${16} w=${2.2} /></button>` : ''}
@@ -83,7 +87,7 @@ function openTask(id) {
   if (UI.open) closeTask(false); UI.open = id; commit(); const r = $('.page:not([hidden]) .row.open'); if (!r) return;
   // si no cabe, la página acompaña al despliegue; se cuenta lo que encoge otra tarea abierta más arriba
   const sc = r.closest('.scroll'), s = sc.getBoundingClientRect(), rows = $$('.row', r.closest('.list')), up = rows.slice(0, rows.indexOf(r)).reduce((n, x) => n + (x._an && x._h ? x._h - x.offsetHeight : 0), 0);
-  const top = r.getBoundingClientRect().top + up, end = top + (r._h || r.offsetHeight); if (end > s.bottom - 110) glide(sc, Math.min(end - s.bottom + 130, top - s.top - 90));
+  const top = r.getBoundingClientRect().top + up, end = top + (r._h || r.offsetHeight); if (end > s.bottom - 92) glide(sc, Math.min(end - s.bottom + 104, top - s.top - 90));
 }
 function closeTask(c = true) {
   const id = UI.open; if (!id) return; UI.open = null; const t = S.tasks[id];
@@ -111,11 +115,12 @@ function Editor({ t, g }) {
   const check = t.check || [];
   const addCheck = after => { const n = { id: uid(), t: '', d: false }, L = check.slice(); L.splice(after == null ? L.length : after + 1, 0, n); nowCheck.current = n.id; up({ check: L }, true); };
   const acts = { when: () => pickWhen([id]), due: () => pickDue(t.due, d => up({ due: d }, true)), move: () => pickMove([id]), tags: () => pickTags(t.tags, v => up({ tags: v }, true)) };
+  const em = emojiOf(t), emo = html`<button class=${'ed-emo' + (em ? '' : ' no')} aria-label="Cambiar emoji" onClick=${() => pickEmoji(e => up({ emoji: e || '-' }, true), true, S.tasks[id].title, emojiOf(S.tasks[id]))}>${em1(em) || html`<${Ic} n="smile" s=${18} />`}</button>`;
   return html`<div class=${'row open' + (t.done ? ' done' : '')} data-id=${id} data-k="r"><div class="ed">
     <div class="ed-top"><${Chk} on=${t.done} label="Completar" onTap=${() => { UI.open = null; toggleDone(id); }} />
-      <button class="ed-emo" aria-label="Cambiar emoji" onClick=${() => pickEmoji(e => up({ emoji: e || '-' }, true), true, S.tasks[id].title, emojiOf(S.tasks[id]))}>${em1(emojiOf(t)) || html`<${Ic} n="smile" s=${18} />`}</button>
+      ${em ? emo : ''}
       <textarea class="ed-ti" rows="1" id=${'ti-' + id} aria-label="Título" placeholder="Nueva tarea" enterkeyhint="done" ref=${once(t.title)} onInput=${e => { fit(e.target); up({ title: e.target.value.replace(/\n/g, ' ') }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); closeTask(); } }}></textarea></div>
-    <textarea class="ed-no" rows="1" id=${'no-' + id} aria-label="Notas" placeholder="Notas" ref=${once(t.notes)} onInput=${e => { fit(e.target); up({ notes: e.target.value }); }}></textarea>
+    <div class="ed-nr"><textarea class="ed-no" rows="1" id=${'no-' + id} aria-label="Notas" placeholder="Notas" ref=${once(t.notes)} onInput=${e => { fit(e.target); up({ notes: e.target.value }); }}></textarea>${em ? '' : emo}</div>
     ${check.length ? html`<div class="ed-ck">${check.map((c, i) => html`<div key=${c.id} class=${'ck' + (c.d ? ' on' : '')}><${Chk} cls="round sm" on=${c.d} label=${c.t} onTap=${() => { tick(); up({ check: check.map(x => x === c ? { ...x, d: !x.d } : x) }, true); }} />
       <input aria-label="Paso" value=${c.t} placeholder="Paso" enterkeyhint="next" ref=${el => { if (el && nowCheck.current === c.id) { nowCheck.current = null; later.add(() => el.focus({ preventScroll: true })); } }} onInput=${e => { c.t = e.target.value; up({ check: check.map(x => x.id === c.id ? { ...x, t: e.target.value } : x) }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); e.target.value ? addCheck(i) : e.target.blur(); } if (e.key === 'Backspace' && !e.target.value) { e.preventDefault(); const pr = check[i - 1]; nowCheck.current = pr && pr.id; up({ check: check.filter(x => x.id !== c.id) }, true); } }} /></div>`)}
       <button class="ck-add" onClick=${() => addCheck()}><${Ic} n="plus" s=${15} w=${2} />Añadir paso</button></div>` : ''}
