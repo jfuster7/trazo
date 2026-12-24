@@ -168,36 +168,35 @@ function seatFor(at) { // at: { n, end } al soltar el botón + entre dos tareas;
   const pg = $$('.page:not([hidden])').pop(), sc = $('.scroll', pg), wr = $('.wrap', sc), list = $('.list', pg), bar = $('.bar', sc);
   const n = at ? at.n : list || [...wr.children].find(x => !x.matches('header, .find')) || wr.lastElementChild, prop = at ? (at.end ? 'marginBottom' : 'marginTop') : list ? 'paddingTop' : 'marginTop';
   const b = n.getBoundingClientRect(), R = (n.closest('.card') || n).getBoundingClientRect(), base = parseFloat(getComputedStyle(n)[prop]) || 0, st = parseFloat(getComputedStyle(wr).paddingTop) || 0;
-  return { sc, wr, n, prop, base, y: at && at.end ? b.bottom + 6 : b.top + 6, x: R.left - 4, w: R.width + 8, low: bar ? bar.getBoundingClientRect().bottom - 4 : Math.max(12, st - 8), from: sc.scrollTop, pad: parseFloat(getComputedStyle(wr).paddingBottom) };
+  return { pg, sc, wr, n, prop, base, y: at && at.end ? b.bottom + 6 : b.top + 6, x: R.left - 4, w: R.width + 8, low: bar ? bar.getBoundingClientRect().bottom - 4 : Math.max(12, st - 8), from: sc.scrollTop, pad: parseFloat(getComputedStyle(wr).paddingBottom) };
 }
+let KB = 0; try { KB = +localStorage.getItem('trazo:kb') || 0; } catch (e) { } // lo que ocupa el teclado, aprendido la última vez
 function sit(c, el, bg, inn) {
-  const s = c.seat, vv = window.visualViewport, touch = matchMedia('(pointer: coarse)').matches; let h = el.offsetHeight, known = false;
-  const room = () => known ? vv.height + vv.offsetTop - 8 : touch ? innerHeight * .53 : innerHeight - 24; // hasta dónde llega lo visible con el teclado abierto
-  const place = extra => {
-    const top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra))); if (top === s.top) return;
+  const s = c.seat, vv = window.visualViewport, touch = matchMedia('(pointer: coarse)').matches; let h = 0, known = false;
+  const room = () => known ? vv.height + vv.offsetTop - 8 : !touch ? innerHeight - 24 : KB ? innerHeight - KB - 8 : innerHeight * .53; // hasta dónde llega lo visible con el teclado abierto
+  // tarjeta, hueco y desplazamiento van a su sitio definitivo a la vez; la página recorre la diferencia en un único movimiento
+  const place = extra => slide(s.pg, () => {
+    const top = Math.round(Math.max(s.low, Math.min(s.top ?? s.y, room() - h - extra))); s.n.style[s.prop] = s.base + h + 18 + 'px'; if (top === s.top) return;
     s.top = top; el.style.top = top + 'px'; const to = Math.max(0, s.from + s.y - top), miss = to + s.sc.clientHeight - s.sc.scrollHeight;
     if (miss > 0) s.wr.style.paddingBottom = s.pad + (s.more = (s.more || 0) + miss) + 'px';
-    if (!s.sp) s.sp = new Spring(s.from, y => { s.sc.scrollTop = y; }, { r: .4 }); s.sp.to(to);
-  };
-  const gap = () => { s.n.style[s.prop] = s.base + h + 18 + 'px'; };
+    s.sc.scrollTop = to;
+  });
   Object.assign(el.style, { left: s.x + 'px', right: 'auto', width: s.w + 'px', maxWidth: 'none', margin: 0 }); h = el.offsetHeight;
-  if (s.prop !== 'paddingTop') s.n.style.transition = 'margin .34s var(--ease)';
-  gap(); place(46); // sitio de sobra para una línea de etiquetas
-  const grow = () => { const n = el.offsetHeight; if (n === h) return; h = n; gap(); place(0); }, view = () => { known = vv.height < innerHeight - 120; if (known) place(0); };
+  place(46); // sitio de sobra para una línea de etiquetas
+  const grow = () => { const n = el.offsetHeight; if (n === h) return; h = n; place(0); };
+  const view = () => { known = vv.height < innerHeight - 120; if (!known) return; const k = Math.round(innerHeight - vv.height - vv.offsetTop); if (k !== KB) { KB = k; try { localStorage.setItem('trazo:kb', k); } catch (e) { } } if (s.top + h > room()) place(0); }; // sólo se aparta si de verdad la tapa
   const ro = new ResizeObserver(grow); ro.observe(el); vv && vv.addEventListener('resize', view);
-  bg.style.transformOrigin = '50% 0'; anim(bg, { opacity: [0, 1, 1], transform: ['scale(.97,.45)', 'none'] }); inn.animate({ opacity: [0, 0, 1] }, { duration: 240, easing: 'ease-out' });
+  bg.style.transformOrigin = '50% 0'; anim(bg, { opacity: [0, 1, 1], transform: ['scale(.98,.86)', 'none'] }, { duration: SNAP_T * 1000, easing: SNAP }); inn.animate({ opacity: [0, 1] }, { duration: 180, delay: 50, easing: 'ease-out', fill: 'backwards' });
   return () => { ro.disconnect(); vv && vv.removeEventListener('resize', view); };
 }
-function unseat(c) { // el hueco se cierra a la vez que entra la tarea guardada
-  const s = c.seat, now = s.sc.scrollTop, to = c.saved ? Math.min(now, s.from) : s.from; s.n.style[s.prop] = '';
-  const fin = () => { s.wr.style.paddingBottom = ''; if (s.prop !== 'paddingTop') s.n.style.transition = ''; };
-  if (Math.abs(to - now) > 1) (s.sp || new Spring(now, y => { s.sc.scrollTop = y; }, { r: .4 })).to(to, { done: fin }); else setTimeout(fin, 380);
+function unseat(c) { // el hueco se cierra y la tarea guardada aparece ya en su lugar
+  const s = c.seat; slide(s.pg, () => { const now = s.sc.scrollTop; s.n.style[s.prop] = s.wr.style.paddingBottom = ''; if (c.put) c.put(); commit({ anim: false }); s.sc.scrollTop = c.put ? Math.min(now, s.from) : s.from; });
 }
 
 /* ───────── Tarjeta superior: siempre por encima del teclado ───────── */
 let lastFocus = null;
-function openCard(c, focus) { closeTask(false); lastFocus = document.activeElement; c.id = uid(); UI.card = c; commit(); const i = $(focus); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) { } } }
-function closeCard() { const c = UI.card; if (!c || c.out) return; c.out = 1; const el = $('.tcard'), sc = $('.scrim.k'); document.activeElement && document.activeElement.blur(); if (c.seat) unseat(c); const fin = () => { if (UI.card === c) { UI.card = null; commit({ anim: false }); } }; if (!el) return fin(); anim(sc, { opacity: [1, 0] }, { duration: 200, easing: 'ease-out', fill: 'forwards' }); anim(el, { opacity: [1, 0], ...(c.seat ? {} : { transform: ['none', 'translateY(-14px) scale(.96)'] }) }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; }
+function openCard(c, focus) { if (UI.open) { closeTask(false); commit({ anim: false }); } lastFocus = document.activeElement; c.id = uid(); UI.card = c; commit({ anim: false }); const i = $(focus); if (i) { i.focus({ preventScroll: true }); const n = i.value.length; try { i.setSelectionRange(n, n); } catch (e) { } } }
+function closeCard() { const c = UI.card; if (!c || c.out) return; c.out = 1; const el = $('.tcard'), sc = $('.scrim.k'); document.activeElement && document.activeElement.blur(); if (c.seat) unseat(c); const fin = () => { if (UI.card === c) { UI.card = null; commit({ anim: false }); } }; if (!el) return fin(); if (c.seat && c.put) $('.tin', el).animate({ opacity: [1, 0] }, { duration: 80, easing: 'ease-out', fill: 'forwards' }); anim(sc, { opacity: [1, 0] }, { duration: 200, easing: 'ease-out', fill: 'forwards' }); anim(el, { opacity: [1, 0], ...(c.seat ? {} : { transform: ['none', 'translateY(-14px) scale(.96)'] }) }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; }
 function TCard({ c }) {
   // sólo se mueve el fondo: si se escalara la tarjeta entera, el cursor de iOS aparecería primero donde nace la animación
   const el = useRef(), bg = useRef(), inn = useRef();
@@ -238,10 +237,10 @@ function Quick({ c }) {
   const save = () => {
     const now = $('#q-title').value.replace(/\n/g, ' '); if (!now.trim()) return closeCard();
     const { m, val, title } = calc(now), t = newTask({ ...val, title, notes: nref.current, emoji: man.emoji || (m && m[1]) || '' }); if (t.time && t.when) t.dord = timedOrder(t);
-    tick(); c.saved = true; closeCard(); const seen = t.when ? (t.when === UI.day || (UI.day === today() && t.when <= UI.day)) && UI.tab === 'hoy' && !UI.stack.length : false;
-    S.tasks[t.id] = t; touch('tasks/' + t.id);
+    tick(); const seen = t.when ? (t.when === UI.day || (UI.day === today() && t.when <= UI.day)) && UI.tab === 'hoy' && !UI.stack.length : false;
+    c.put = () => { S.tasks[t.id] = t; touch('tasks/' + t.id); }; if (!c.seat) c.put();
     const inCtx = seen || (UI.stack.length && (t.project && UI.stack[UI.stack.length - 1].id === t.project || t.area && UI.stack[UI.stack.length - 1].id === t.area));
-    commit(); if (!inCtx) { const w = t.when ? para(t.when) : 'en ' + (t.some ? 'Algún día' : (S.projects[t.project] || S.areas[t.area] || { title: 'Entrada' }).title); toast('Guardada ' + w, () => { delete S.tasks[t.id]; touch('tasks/' + t.id); commit(); }); }
+    closeCard(); if (!inCtx) { const w = t.when ? para(t.when) : 'en ' + (t.some ? 'Algún día' : (S.projects[t.project] || S.areas[t.area] || { title: 'Entrada' }).title); toast('Guardada ' + w, () => { delete S.tasks[t.id]; touch('tasks/' + t.id); commit(); }); }
   };
   c.leave = save;
   const raw = {}; pr.tokens.forEach(t => raw[t.kind === 'time' || t.kind === 'slot' ? 'when' : t.kind] = [...(raw[t.kind === 'time' || t.kind === 'slot' ? 'when' : t.kind] || []), t.raw]);

@@ -95,6 +95,27 @@ function animate(snap) {
     clip(n, { height: ['0px', n.offsetHeight + 'px'], opacity: [0, .3, 1] });
   });
 }
+// Cambios grandes de una página (abrir hueco, guardar, volver): se aplican de golpe y cada pieza recorre su diferencia
+// con la misma curva y a la vez. Así nada aparece en un sitio para corregirse después.
+function slide(pg, change) {
+  const top = n => n.getBoundingClientRect().top, wrap = $('.wrap', pg), kids = () => [...wrap.children], inner = () => $$('.list .row, .list .g-head, .list .d-head, .list .empty', pg), was = new Map(), hs = new Map();
+  [...kids(), ...inner()].forEach(n => was.set(n, top(n))); kids().forEach(n => hs.set(n, n.offsetHeight));
+  [...was.keys()].forEach(n => { (n._sl || []).forEach(a => a.cancel()); n._sl = []; }); clearTimeout(wrap._mh); wrap.style.minHeight = ''; change();
+  const T = { easing: SNAP, duration: SNAP_T * 1000 }, go = (n, kf, o = T) => (n._sl = n._sl || []).push(anim(n, kf, o)), K = kids(), at = new Map([...K, ...inner()].map(n => [n, top(n)])), base = new Map(); let grown = 0;
+  wrap.style.minHeight = wrap.offsetHeight + 'px'; wrap._mh = setTimeout(() => { wrap.style.minHeight = ''; }, T.duration + 60); // la página no encoge a mitad de camino: el desplazamiento no salta
+  K.forEach(n => {
+    if (!was.has(n)) return go(n, { opacity: [0, 1] }, { duration: 220, easing: 'ease-out' });
+    const d = was.get(n) - at.get(n) - grown, h = n.offsetHeight, h0 = hs.get(n); base.set(n, d); if (Math.abs(d) > .5) go(n, { transform: [`translateY(${d}px)`, 'none'] });
+    if (h !== h0 && $('.list', n)) { grown += h0 - h; go(n, { height: [h0 + 'px', h + 'px'] }); }
+  });
+  const L = inner(), born = L.findIndex(n => !was.has(n) && n.classList.contains('row')), first = born >= 0 && !L.slice(0, born).some(n => was.has(n) && n.classList.contains('row')); let near = 0;
+  L.forEach((n, i) => {
+    const P = K.find(k => k.contains(n)), b = base.get(P) || 0, d = was.has(n) ? was.get(n) - at.get(n) - b : null;
+    if (first && i <= born) { go(n, { opacity: [0, 1] }, { duration: 170, delay: 70, easing: 'ease-out', fill: 'backwards' }); if (Math.abs(b) > .5) go(n, { transform: [`translateY(${-b}px)`, 'none'] }); return; } // la recién guardada, y su título, quietas en su sitio desde el primer cuadro
+    if (d === null) { go(n, { opacity: [0, 1], transform: [`translateY(${near}px)`, 'none'] }); return; }
+    near = d; if (Math.abs(d) > .5) go(n, { transform: [`translateY(${d}px)`, 'none'] });
+  });
+}
 // desplazamiento con muelle a la vez que la fila crece; si el dedo toca la página, manda el dedo
 function glide(sc, dy) {
   const s = new Spring(sc.scrollTop, y => { sc.scrollTop = y; }, { r: .4 }), stop = () => { Spring.live.delete(s); sc.removeEventListener('touchstart', stop); };
