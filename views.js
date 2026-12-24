@@ -112,9 +112,10 @@ function closeTask(c = true) {
   }
 }
 const editTask = (id, p, c) => { S.tasks[id] = { ...S.tasks[id], ...p }; touch('tasks/' + id); if (c) commit(); };
+const remOf = n => (n < 60 ? n + ' min' : n / 60 + ' h') + ' antes';
 const chipsOf = t => {
   const c = [], p = S.projects[t.project], a = S.areas[t.area];
-  if (t.when || t.some) c.push({ k: 'when', icon: t.some ? 'archive' : 'calendar-days', label: t.some ? 'Algún día' : relDay(t.when, true) + (t.time ? ', ' + t.time : t.slot ? ', ' + SLOTS.find(s => s.id === t.slot).short.toLowerCase() : '') });
+  if (t.when || t.some) c.push({ k: 'when', icon: t.some ? 'archive' : 'calendar-days', label: t.some ? 'Algún día' : relDay(t.when, true) + (t.time ? ', ' + t.time + (t.rem > 0 ? ' · aviso ' + remOf(t.rem) : '') : t.slot ? ', ' + SLOTS.find(s => s.id === t.slot).short.toLowerCase() : '') });
   if (t.repeat) c.push({ k: 'when', icon: 'repeat', label: repLabel(t.repeat) });
   if (t.due) c.push({ k: 'due', icon: 'flag', label: 'Límite ' + relDay(t.due).toLowerCase(), late: t.due < today() });
   if (p || a) { const hd = p && t.heading && p.headings.find(x => x.id === t.heading); c.push({ k: 'move', emo: icoOf(p || a, !p), label: (p || a).title + (hd ? ' · ' + hd.title : '') }); }
@@ -326,6 +327,7 @@ function Search({ k }) {
 }
 
 /* ───────── Ajustes ───────── */
+const AVISOS = typeof AV !== 'undefined'; // sólo en la web: las notificaciones necesitan la app en la pantalla de inicio
 const Li = ({ icon, label, val, onTap, right, danger }) => html`<${right ? 'div' : 'button'} class=${'li' + (danger ? ' danger' : '')} onClick=${onTap}><${Ic} n=${icon} s=${23} w=${1.5} /><span class="grow">${label}</span>${val != null ? html`<small>${val}</small>` : ''}${right || html`<${Ic} n="chevron-right" s=${20} w=${1.7} />`}<//>`;
 function weekStats(off = 0) { const w = addDays(weekStart(today()), off * 7); return Array.from({ length: 7 }, (_, i) => { const d = addDays(w, i); return { d, n: Q.doneOn(d).length }; }); }
 const Avatar = ({ s = 57 }) => html`<span class="ava" style=${`width:${s}px;height:${s}px;font-size:${s * .56}px;background:${S.settings.avatarBg}`}>${S.settings.avatar}</span>`;
@@ -340,7 +342,7 @@ function Ajustes() {
       <${Li} icon="tag" label="Etiquetas" val=${Q.tags().length || ''} onTap=${() => push('tags')} />
       <${Li} icon="sunrise" label="Agrupar por momento del día" right=${html`<${Switch} on=${s.slots} label="Agrupar por momento del día" onFlip=${v => setPref({ slots: v })} />`} />
       <${Li} icon="smile" label="Iconos automáticos" right=${html`<${Switch} on=${s.autoEmoji} label="Iconos automáticos" onFlip=${v => setPref({ autoEmoji: v })} />`} /></div>
-    <div class="card lst big"><${Li} icon="hand" label="Gestos" onTap=${() => push('gestures')} /><${Li} icon="shield-check" label="Copia de seguridad" onTap=${() => push('backup')} /><${Li} icon="trash-2" label="Papelera" val=${tr || ''} onTap=${() => push('trash')} /></div>
+    <div class="card lst big">${AVISOS ? html`<${Li} icon="bell" label="Avisos" val=${AV.label()} onTap=${() => AV.menu()} />` : ''}<${Li} icon="hand" label="Gestos" onTap=${() => push('gestures')} /><${Li} icon="shield-check" label="Copia de seguridad" onTap=${() => push('backup')} /><${Li} icon="trash-2" label="Papelera" val=${tr || ''} onTap=${() => push('trash')} /></div>
     <div class="card lst big"><${Li} icon="circle-question-mark" label="Añadir la guía de inicio" onTap=${() => { seedGuide(); }} /><${Li} icon="cloud" label="Sincronización" val=${syncLabel()} onTap=${syncMenu} /></div></div>`}<//>`;
 }
 function Progress({ k }) {

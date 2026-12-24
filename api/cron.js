@@ -1,7 +1,8 @@
 import { json, guard, configured, queryAll, fromPage, write, findPages, nextOf, today, addDays, notion, pool } from './_lib.js';
+import { planAll } from './_avisos.js';
 
 // Cada noche: crea la siguiente vez de lo que se repite y se marcó fuera de la app (widget o Notion),
-// y manda a la papelera de Notion lo que se eliminó en Trazo hace más de 30 días.
+// programa los avisos de los próximos días y manda a la papelera de Notion lo que se eliminó en Trazo hace más de 30 días.
 // Repetirlo no cambia nada, y no devuelve datos.
 export const GET = guard(async () => {
   if (!configured()) return json(null, 204);
@@ -18,6 +19,7 @@ export const GET = guard(async () => {
   }
   const old = await queryAll({ and: [{ property: 'Tipo', select: { equals: 'Borrada' } }, { timestamp: 'last_edited_time', last_edited_time: { before: addDays(T, -30) } }] }, 2);
   await pool(old, p => notion('PATCH', '/pages/' + p.id, { archived: true }));
+  await planAll().catch(e => console.error('avisos', e.message)); // avisos de los próximos días
   return json(null, 204);
 });
 const dayOf = ms => new Intl.DateTimeFormat('en-CA', { timeZone: process.env.TRAZO_TZ || 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));

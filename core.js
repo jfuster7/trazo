@@ -315,6 +315,7 @@ function setWhen(ids, v) {
   tx(ids.length === 1 && ids[0] === UI.open ? null : label, put => ids.forEach(id => { // con la tarea abierta, el cambio ya se ve en ella
     const t = S.tasks[id], p = { when: v.when || null, some: !!v.some };
     ['slot', 'time', 'repeat'].forEach(k => { if (k in v) p[k] = v[k]; });
+    if ('rem' in v && (v.rem || 0) !== (t.rem || 0)) p.rem = v.rem;
     if (v.when !== t.when) p.dord = Date.now();
     if (p.time && p.when) p.dord = timedOrder({ ...t, ...p });
     put('tasks', id, p);

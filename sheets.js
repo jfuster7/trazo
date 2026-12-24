@@ -34,7 +34,7 @@ function Cal({ value, onPick }) {
 const PopHead = ({ title, close, ok }) => html`<div class="pop-h"><h2>${title}</h2><button class=${'pop-x' + (ok ? ' ok' : '')} aria-label=${ok ? 'Listo' : 'Cerrar'} onClick=${close}><${Ic} n=${ok ? 'check' : 'x'} s=${19} w=${2.2} /></button></div>`;
 const PopRow = ({ icon, c, label, on, onTap }) => html`<button class="li" aria-pressed=${!!on} onClick=${() => { tick(); onTap(); }}><${Ic} n=${icon} s=${22} w=${1.8} c=${'c-' + c} /><span class="grow">${label}</span>${on ? html`<${Ic} n="check" s=${19} w=${2.4} />` : ''}</button>`;
 function whenSheet(init, done, title = '¿Cuándo?') {
-  const v = { when: init.when || null, some: !!init.some, slot: init.slot || '', time: init.time || null, repeat: init.repeat || null }, was = JSON.stringify(v);
+  const v = { when: init.when || null, some: !!init.some, slot: init.slot || '', time: init.time || null, repeat: init.repeat || null, rem: init.rem || 0 }, was = JSON.stringify(v);
   return openSheet({ pop: 1, title, v, body: WhenBody, onClose: () => { if (JSON.stringify(v) !== was) done({ ...v }); } });
 }
 function pickWhen(ids) { const t = S.tasks[ids[0]]; if (t) whenSheet(ids.length > 1 ? {} : t, v => { if (UI.sel) UI.sel = null; setWhen(ids, v); }, ids.length > 1 ? plural(ids.length, 'tarea', 'tareas') : undefined); }
@@ -55,6 +55,7 @@ function WhenBody({ s, close }) {
     <${Seg} cls="fill nt" label="Momento del día" value=${v.slot || 'x'} onPick=${k => { k = k === 'x' ? '' : k; if (k === v.slot) return; more({ slot: k, when: v.when || T, some: false, ...(v.time && slotOf(v.time) !== k ? { time: null } : {}) }); }} items=${SLOTS.map(x => ({ id: x.id || 'x', label: x.id ? x.short : 'Día', svg: ' ' }))} />
     <div class="two"><label class=${v.time ? 'set' : ''} for="w-time"><${Ic} n="clock" s=${17} w=${2} /><span>${v.time || 'Hora'}</span>${v.time ? html`<button class="clr" aria-label="Quitar hora" onClick=${e => { e.preventDefault(); more({ time: null }); }}><${Ic} n="x" s=${14} w=${2.4} /></button>` : ''}<input id="w-time" type="time" aria-label="Hora" onClick=${e => { try { e.target.showPicker(); } catch (_) { } }} value=${v.time || ''} onInput=${e => { const t = e.target.value; if (t) more({ time: t, slot: slotOf(t), when: v.when || T, some: false }); }} /></label>
       <button class=${r ? 'set' : ''} aria-expanded=${open} onClick=${() => { setOpen(!open); open || down(); }}><${Ic} n="repeat" s=${17} w=${2} /><span>${r ? repLabel(r) : 'Repetir'}</span></button></div>
+      ${AVISOS && v.time ? html`<div class="rem"><${Seg} cls="fill nt" label="Aviso" value=${String(v.rem)} onPick=${k => +k !== v.rem && more({ rem: +k })} items=${[['-1', 'Sin aviso'], ['0', 'A la hora'], ['10', '10 min'], ['60', '1 h']].map(([id, label]) => ({ id, label, svg: ' ' }))} />${v.rem >= 0 && !AV.on() ? html`<button class="tb" onClick=${() => AV.enable().then(() => re(x => x + 1))}><${Ic} n="bell" s=${15} w=${2} />Activar los avisos</button>` : ''}</div>` : ''}
       ${open ? html`<div class="rep"><div class="chips">${base.map(([l, x]) => html`<button key=${l} class=${'chip' + (!custom && (x ? r && same(x) : !r) ? ' on' : '')} onClick=${() => { setOwn(false); setR(x); }}>${l}</button>`)}<button class=${'chip' + (custom ? ' on' : '')} onClick=${() => { setOwn(true); if (!r) setR({ every: 2, unit: 'week', days: [wd] }); down(); }}>Otra…</button></div>
         ${custom && r ? html`<div class="stp"><span>Cada</span><button aria-label="Menos" onClick=${() => setR({ ...r, every: Math.max(1, r.every - 1) })}>−</button><b>${r.every}</b><button aria-label="Más" onClick=${() => setR({ ...r, every: Math.min(99, r.every + 1) })}>+</button></div><${Seg} cls="fill nt" label="Unidad" value=${r.unit} onPick=${u => u !== r.unit && setR({ every: r.every, unit: u, ...(u === 'week' ? { days: [wd] } : {}), ...(u === 'month' ? { dom } : {}) })} items=${U.map(([id, label]) => ({ id, label, svg: ' ' }))} />
           ${r.unit === 'week' ? html`<div class="wds">${weekdayOrder().map(d => html`<button key=${d} aria-pressed=${(r.days || []).includes(d)} class=${(r.days || []).includes(d) ? 'on' : ''} aria-label=${WD[d]} onClick=${() => { const L = (r.days || []).includes(d) ? r.days.filter(x => x !== d) : [...(r.days || []), d]; if (L.length) setR({ ...r, days: L }); }}>${WDs[d][0]}</button>`)}</div>` : ''}` : ''}
@@ -319,7 +320,7 @@ function start(d) {
 }
 // el botón + del widget abre la app con la tarjeta de nueva tarea
 const neu = new URLSearchParams(location.search).has('nueva'); if (neu) history.replaceState(null, '', location.pathname);
-start({}); if (neu) openQuick({});
+start({}); if (neu) openQuick({}); AV.start();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   const sw = navigator.serviceWorker, t0 = performance.now(); let had = !!sw.controller, due = false;
   sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => document.hidden || r.update().catch(() => { }))).catch(() => { });

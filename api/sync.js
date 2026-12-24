@@ -1,4 +1,5 @@
 import { json, guard, fail, need, query, fromPage, write, findPages, pool, KEY } from './_lib.js';
+import { plan } from './_avisos.js';
 
 // Lo que ha cambiado en Notion desde una fecha (o todo). Va por páginas: si hay más, devuelve «next».
 export const GET = guard(async req => {
@@ -16,5 +17,7 @@ export const POST = guard(async req => {
   const known = await findPages(items.filter(i => !i.pid).map(i => i.key));
   const out = await pool(items, async i => { try { return await write({ ...i, pid: i.pid || (known[i.key] && known[i.key].id) }); } catch (e) { console.error(i.key, e.message); return { key: i.key, error: e.code || 'fallo' }; } });
   if (out.every(o => o.error)) throw fail(out[0].error, 502);
+  // si falla la cola, lo guardado sigue guardado: la tarea nocturna y la próxima apertura lo vuelven a intentar
+  await plan(items.map((i, n) => ({ key: i.key, doc: i.doc, pid: out[n].pid })).filter(r => r.pid)).catch(e => console.error('avisos', e.message));
   return json({ items: out });
 });

@@ -89,7 +89,7 @@ const SY = (() => {
     clearTimeout(timer); if (!st.in) return; if (st.busy) { again = true; return; }
     if (navigator.onLine === false) { st.err = 'red'; return paint(); }
     st.busy = true; again = false; paint();
-    try { await pull(); await push(); st.at = Date.now(); st.err = ''; fails = 0; }
+    try { await pull(); await push(); st.at = Date.now(); st.err = ''; fails = 0; AV.check(); }
     catch (e) {
       st.err = !e.message || /^(Type|Timeout|Abort)Error$/.test(e.name) ? 'red' : e.message; fails++; console.warn('sync', st.err);
       if (e.status === 401) { st.in = false; st.login = true; toast('La sesión ha caducado. Vuelve a entrar.'); }
@@ -109,9 +109,9 @@ const SY = (() => {
     } catch (e) { if (Object.keys(B.items).length) { st.configured = st.in = true; st.err = 'red'; next(8000); } }
   }
   async function enter(password) { await call('session', { method: 'POST', body: JSON.stringify({ password }) }); try { localStorage.removeItem(LSOLO); } catch (e) { } Object.assign(st, { in: true, login: false, err: '' }); fails = 0; commit({ anim: false }); run(); }
-  async function leave() { try { await call('session', { method: 'DELETE' }); } catch (e) { return toast('No se ha podido cerrar la sesión'); } solo(); toast('Sesión cerrada. Tus tareas siguen en este dispositivo.'); }
+  async function leave() { await AV.disable(true); try { await call('session', { method: 'DELETE' }); } catch (e) { return toast('No se ha podido cerrar la sesión'); } solo(); toast('Sesión cerrada. Tus tareas siguen en este dispositivo.'); }
   function solo() { clearTimeout(timer); try { localStorage.setItem(LSOLO, '1'); } catch (e) { } Object.assign(st, { in: false, login: false }); commit({ anim: false }); }
-  return { st, init, run, poke, enter, leave, solo, pending, get base() { return B; } };
+  return { st, call, init, run, poke, enter, leave, solo, pending, get base() { return B; } };
 })();
 
 const SYERR = { red: 'Sin conexión', sesion: 'Vuelve a entrar', 'clave-notion': 'Revisa la clave de Notion', 'sin-acceso-notion': 'Falta el permiso en Notion', notion: 'Notion no responde' };

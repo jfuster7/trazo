@@ -6,6 +6,7 @@ const API = env.NOTION_API || 'https://api.notion.com';
 const DS = env.NOTION_DATA_SOURCE || '43f603ee-ccfa-81aa-bfab-000bc11d98b7'; // base «Trazo»
 const ZONE = env.TRAZO_TZ || 'Europe/Zurich';
 export const MIN_PASS = 10;
+export const build = createHash('sha256').update(env.VERCEL_DEPLOYMENT_ID || 'local').digest('hex').slice(0, 10); // qué versión responde
 
 /* ───────── Respuestas ───────── */
 export const json = (body, status = 200, headers = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, no-store', ...headers } });
