@@ -27,7 +27,7 @@ function relDay(s, long) {
   if (n === 1) return 'Mañana';
   if (n === -1) return 'Ayer';
   if (n > 1 && n < 7) return long ? cap(WD[d.getDay()]) : WDs[d.getDay()] + ' ' + d.getDate();
-  const y = d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '';
+  const y = d.getFullYear() !== new Date().getFullYear() && !(n > 0 && n < 300) ? ' ' + d.getFullYear() : ''; // en los próximos meses el año sobra
   return `${d.getDate()} ${long ? 'de ' + MO[d.getMonth()] : MO[d.getMonth()].slice(0, 3)}${y}`;
 }
 // «para hoy», «para el sábado», «para el 2 de enero»
@@ -87,16 +87,19 @@ const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCas
 const NUM = { un: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6 };
 const num = s => NUM[plain(s)] || +s;
 const nextWd = (wd, from = today(), incl) => { let i = incl ? 0 : 1; while (D(addDays(from, i)).getDay() !== wd) i++; return addDays(from, i); };
-const DATErx = `pasado mañana|mañana|hoy|(?:el |este |pr[oó]ximo |el pr[oó]ximo )?(?:${WDrx})(?: que viene)?|en (?:\\d+|una?|dos|tres|cuatro|cinco|seis) (?:d[ií]as?|semanas?|mes(?:es)?)|(?:el )?\\d{1,2}[/]\\d{1,2}(?:[/]\\d{2,4})?|(?:el )?\\d{1,2} (?:de )?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic)|(?:el |este )?fin de semana|(?:el |este )?finde|la semana que viene|la pr[oó]xima semana|el mes que viene`;
+const DATErx = `pasado mañana|mañana|hoy|(?:el |este |pr[oó]ximo |el pr[oó]ximo )?(?:${WDrx})(?: que viene)?|après-demain|demain|aujourd['’]hui|(?:lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)(?: prochain)?|dans \\d+ (?:jours?|semaines?|mois)|(?:dentro de|en) (?:\\d+|una?|dos|tres|cuatro|cinco|seis) (?:d[ií]as?|semanas?|mes(?:es)?)|(?:el )?\\d{1,2}[/]\\d{1,2}(?:[/]\\d{2,4})?|(?:el )?\\d{1,2} (?:de )?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic)|(?:el |este )?fin de semana|(?:el |este )?finde|la semana que viene|la pr[oó]xima semana|el mes que viene`;
 function readDate(raw) {
   const s = plain(raw).trim(), t = today(); let m;
   if (s === 'pasado manana') return addDays(t, 2);
   if (s === 'manana') return addDays(t, 1);
-  if (s === 'hoy') return t;
+  if (s === 'hoy' || /^aujourd/.test(s)) return t;
+  if (s === 'demain') return addDays(t, 1); if (s === 'apres-demain') return addDays(t, 2);
+  if ((m = s.match(/^dans (\d+) (j|s|m)/))) return m[2] === 'm' ? addMonths(t, +m[1]) : addDays(t, m[1] * (m[2] === 's' ? 7 : 1));
+  if ((m = s.match(/^(dimanche|lundi|mardi|mercredi|jeudi|vendredi|samedi)/))) return nextWd(['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'].indexOf(m[1]));
   if (/fin/.test(s)) return nextWd(6, t, true);
   if (/semana que|proxima semana/.test(s)) return nextWd(1);
   if (s === 'el mes que viene') return addMonths(t, 1, 1);
-  if ((m = s.match(/^en (\S+) (d|s|m)/))) { const n = num(m[1]); return m[2] === 'd' ? addDays(t, n) : m[2] === 's' ? addDays(t, 7 * n) : addMonths(t, n); }
+  if ((m = s.match(/^(?:dentro de|en) (\S+) (d|s|m)/))) { const n = num(m[1]); return m[2] === 'd' ? addDays(t, n) : m[2] === 's' ? addDays(t, 7 * n) : addMonths(t, n); }
   if ((m = s.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/))) return mkDate(+m[1], +m[2], m[3] && (+m[3] < 100 ? 2000 + +m[3] : +m[3]));
   if ((m = s.match(/(\d{1,2}) (?:de )?([a-z]{3})/))) return mkDate(+m[1], MO.findIndex(x => x.startsWith(m[2])) + 1);
   if ((m = s.match(new RegExp(plain(WDrx.replace(/\[.*?\]/g, c => c[1])))))) return nextWd(wdIdx(m[0]));
@@ -155,24 +158,36 @@ function parseText(text, ignored = []) {
   const nthDay = n => { if (n < 1 || n > 31) return; const T = today(), d = addMonths(T, 0, n); return d < T ? addMonths(T, 1, n) : d; }, setDue = d => { if (d) { patch.due = d; return ['due', 'Límite ' + relDay(d).toLowerCase()]; } };
   if (!patch.due) eat(new RegExp(`(?<=^|\\s)!(${DATErx})(?![\\p{L}\\d])`, 'iu'), m => setDue(readDate(m[1])));
   if (!patch.due) eat(rx(`(?:antes del|para el|l[ií]mite(?: el)?)(?: d[ií]a)? (\\d{1,2})${UN}`), m => setDue(nthDay(+m[1])));
+  let late = false;
   const setTime = (h, mi, part) => {
     h = +h; mi = +(mi || 0); if (h > 23 || mi > 59) return;
-    if (part && h < 12 && (/tarde|noche|pm/i.test(part))) h += 12;
+    if (/noche/i.test(part || '')) { if (h === 12) h = 0; else if (h > 5 && h < 12) h += 12; if (h < 6) late = true; } // «la una de la noche» ya es el día siguiente
+    else if (part && h < 12 && /tarde|pm|mediod/i.test(part)) h += 12; else if (h === 12 && /^ ?am/i.test(part || '')) h = 0;
     patch.time = pad(h) + ':' + pad(mi); patch.slot = slotOf(patch.time); return ['time', patch.time];
   };
-  eat(rx('a las? (\\d{1,2})(?:[:.h](\\d{2}))?(?: ?h)?( ?(?:am|pm)| de la (?:mañana|tarde|noche))?'), m => setTime(m[1], m[2], m[3]));
-  if (!patch.time) eat(rx('(\\d{1,2})[:h](\\d{2})'), m => setTime(m[1], m[2]));
-  if (!patch.time) eat(rx('(\\d{1,2}) ?h'), m => setTime(m[1]));
+  // «a las 5» es por la tarde salvo que la frase diga otra cosa; «2 h» es una duración, no una hora
+  const FR = { media: 30, cuarto: 15, diez: 10, cinco: 5, veinte: 20, veinticinco: 25 }, says = w => rx(`(?:esta|por la|en la|de la) ${w}`).test(rest);
+  const night = () => says('noche') || /(?<!\p{L})ce soir/iu.test(rest) ? 'noche' : says('tarde') ? 'tarde' : '', half = (h, part) => part || night() || ( /^[1-6]$/.test(h) && !says('(?:mañana|madrugada)') && !/(?<!\p{L})(?:despert|levant|madrug|amanec|r[eé]veil)/iu.test(rest) ? 'pm' : '');
+  eat(rx('a las? (\\d{1,2})(?:[:.h](\\d{2})| (y|menos) (media|cuarto|diez|cinco|veinticinco|veinte))?(?: ?h)?( ?(?:am|pm)| de la (?:mañana|tarde|noche|madrugada)| del mediod[ií]a)?'), m => {
+    const k = m[4] ? FR[m[4].toLowerCase()] : 0, less = /menos/i.test(m[3] || ''); return less ? setTime(+m[1] === 1 ? 12 : m[1] - 1, 60 - k, half(m[1], m[5])) : setTime(m[1], m[2] || k, half(m[1], m[5]));
+  });
+  if (!patch.time) eat(rx('(?:à )?(?<!\\d ?(?:[-–]|a|à) ?)(\\d{1,2}):(\\d{2})(?! ?(?:[-–]|a|à) ?\\d)'), m => setTime(m[1], m[2], night()));
+  if (!patch.time) eat(rx('((?<!\\d ?h\\d{0,2} )à )?(?<![-–] ?|\\d ?h\\d{0,2} (?:a|à) )(\\d{1,2}) ?h(\\d{2})?(?! ?(?:[-–]|a|à) ?\\d)'), m => m[1] || +m[2] >= (m[3] ? 7 : 13) ? setTime(m[2], m[3], night()) : null); // «8h» suelto es una duración; «à 8h» y «8h30», una hora
   const SL = { m: 'am', t: 'pm', n: 'eve' };
-  if (!patch.slot) eat(rx('(?:por|en) la (mañana|tarde|noche)'), m => { patch.slot = SL[m[1][0].toLowerCase()]; return ['slot', cap(m[0])]; });
-  if (!patch.slot) eat(rx('esta (mañana|tarde|noche)'), m => { patch.slot = SL[m[1][0].toLowerCase()]; patch.when = today(); return ['slot', cap(m[0])]; });
+  eat(rx('(?:por|en) la (mañana|tarde|noche)'), m => { patch.slot = patch.slot || SL[m[1][0].toLowerCase()]; return ['slot', cap(m[0])]; });
+  eat(rx('esta (mañana|tarde|noche)'), m => { patch.slot = patch.slot || SL[m[1][0].toLowerCase()]; patch.when = today(); return ['slot', cap(m[0])]; });
+  if (!patch.slot || /(?<!\p{L})ce soir/iu.test(rest)) eat(rx('ce soir'), () => { patch.slot = patch.slot || 'eve'; patch.when = today(); return ['slot', 'Esta noche']; });
+  // «el lunes 28», «lunes 28 de diciembre»: el número manda si cae en ese día
+  if (!patch.when) eat(rx(`(?:el |este )?(${WDrx}),? (\\d{1,2})(?: de (${MES}))?${UN}`), m => { const d = m[3] ? mkDate(+m[2], MO.indexOf(plain(m[3])) + 1) : nthDay(+m[2]); if (d && (m[3] || D(d).getDay() === wdIdx(m[1]))) { patch.when = d; return ['when', relDay(d)]; } });
   eat(rx(DATErx), m => { const d = readDate(m[0]); if (d) { patch.when = d; return ['when', relDay(d)]; } });
   if (!patch.when) eat(rx(`el d[ií]a (\\d{1,2})${UN}|el (\\d{1,2})(?=\\s*$)`), m => { const d = nthDay(+(m[1] || m[2])); if (d) { patch.when = d; return ['when', relDay(d)]; } });
+  if (!patch.when) eat(rx(`le (\\d{1,2}) (janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre)|le (\\d{1,2})(?=\\s*$)`), m => { const d = m[2] ? mkDate(+m[1], ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'].indexOf(plain(m[2])) + 1) : nthDay(+m[3]); if (d) { patch.when = d; return ['when', relDay(d)]; } });
   if (!patch.when) eat(rx('alg[uú]n d[ií]a'), () => { patch.some = true; return ['when', 'Algún día']; });
   if (!patch.when && !patch.some && (patch.time || patch.slot || patch.repeat)) {
     patch.when = patch.repeat && patch.repeat.days && !patch.repeat.days.includes(D(today()).getDay()) ? nextDate(patch.repeat, today()) : today();
     patch._impliedWhen = true;
   }
+  if (late && patch.when && !patch.repeat) { patch.when = addDays(patch.when, 1); delete patch._impliedWhen; }
   const title = rest.replace(/\s+/g, ' ').replace(/\s+([,.;:])/g, '$1').trim();
   return { title: title || text.trim(), patch, tokens };
 }
@@ -225,7 +240,7 @@ const areas = () => all('areas').sort(byOrd);
 const alive = t => { if (t.trash) return false; const p = t.project && S.projects[t.project]; return !p || !p.trash; };
 const isOpen = t => { if (t.done && !UI.linger.has(t.id)) return false; if (!alive(t)) return false; const p = t.project && S.projects[t.project]; return !p || !p.done; };
 // Mientras una tarea está abierta conserva su sitio en la lista aunque cambie de fecha o de proyecto; al cerrarla se coloca
-const HOLD = ['when', 'some', 'due', 'slot', 'ord', 'dord', 'project', 'heading', 'area'], hold = t => HOLD.reduce((o, k) => (o[k] = t[k] === undefined ? null : t[k], o), { id: t.id });
+const HOLD = ['when', 'some', 'due', 'slot', 'ord', 'dord', 'project', 'heading', 'area', 'time', 'repeat', 'rem'], hold = t => HOLD.reduce((o, k) => (o[k] = t[k] === undefined ? null : t[k], o), { id: t.id });
 const held = t => UI.hold && UI.open === t.id && UI.hold.id === t.id ? { ...t, ...UI.hold } : t;
 const openTasks = () => all('tasks').filter(isOpen).map(held);
 const openProjects = () => all('projects').filter(p => !p.done && !p.trash).sort(byOrd);
@@ -235,7 +250,7 @@ const Q = {
   inbox: () => openTasks().filter(inInbox).sort(byOrd),
   day: d => {
     const T = today();
-    return openTasks().filter(t => d === T ? (t.when && t.when <= T) || (t.due && t.due <= T) : t.when === d || (t.due === d && (!t.when || t.when > d))).sort(byDay);
+    return openTasks().filter(t => d === T ? (t.when && t.when <= T) || (t.due && t.due <= T && !(t.when > T)) : t.when === d || (t.due === d && (!t.when || t.when > d))).sort(byDay);
   },
   ghosts: d => d > today() ? all('tasks').filter(t => !t.done && alive(t) && occursOn(t, d)).sort(byDay) : [],
   doneOn: d => all('tasks').filter(t => t.done && alive(t) && iso(new Date(t.done)) === d).sort((a, b) => b.done - a.done),
@@ -275,13 +290,17 @@ async function connect() { S.ready = true; commit({ anim: false }); SY.init(); t
 function tx(label, fn, opt = {}) {
   const prev = new Map();
   const put = (k, id, patch) => {
-    const key = k + '/' + id; if (!prev.has(key)) prev.set(key, S[k][id] || null);
+    const key = k + '/' + id; if (!prev.has(key)) prev.set(key, { v: S[k][id] || null, f: new Set() });
+    const p = prev.get(key); if (patch === null) p.f = null; else p.f && Object.keys(patch).forEach(x => p.f.add(x));
     if (patch === null) delete S[k][id]; else S[k][id] = { ...(S[k][id] || { id }), ...patch };
     touch(key);
   };
   fn(put);
-  if (label) toast(label, () => { prev.forEach((v, key) => { const [k, id] = key.split('/'); if (v) S[k][id] = v; else delete S[k][id]; touch(key); }); commit(); });
-  commit(opt);
+  commit(opt); // primero se mueve la lista; el aviso se pinta después, sin tocarla
+  // se devuelven sólo los campos que cambiaron: lo escrito mientras tanto se queda
+  if (label) toast(label, () => {
+    prev.forEach(({ v, f }, key) => { const [k, id] = key.split('/'), now = S[k][id]; if (!v) delete S[k][id]; else S[k][id] = f && now ? { ...now, ...Object.fromEntries([...f].map(x => [x, v[x]])) } : v; touch(key); }); commit();
+  }, opt);
 }
 const setPref = p => { Object.assign(S.settings, p); touch('meta/settings'); applyMode(); commit({ anim: false }); };
 
@@ -300,7 +319,8 @@ function toggleDone(id) {
   }
   tick();
   const patch = { done: Date.now() };
-  UI.linger.set(id, setTimeout(() => { UI.linger.delete(id); whenIdle(() => commit()); }, 1150));
+  const n0 = UI.toastN; // si entretanto ha salido otro aviso, ése es el que cuenta
+  UI.linger.set(id, setTimeout(() => { UI.linger.delete(id); if (UI.toastN === n0 || !UI.toast || UI.toast.merge === 'done') setToast('Completada', () => undoDone(id), { merge: 'done', many: n => n + ' completadas' }); whenIdle(() => commit()); }, 1150));
   tx(null, put => {
     if (t.repeat) {
       const c = nextOf(t, today()); if (S.tasks[c.id]) c.id = uid();
@@ -308,6 +328,12 @@ function toggleDone(id) {
     }
     put('tasks', id, patch);
   });
+}
+function undoDone(id) { const t = S.tasks[id]; if (!t || !t.done) return; tx(null, put => { if (t.spawn && S.tasks[t.spawn] && !S.tasks[t.spawn].done) put('tasks', t.spawn, null); put('tasks', id, { done: null, spawn: null }); }); }
+// completar varias de una vez, también las que se repiten, en un solo paso que se puede deshacer
+function doneMany(ids) {
+  const L = ids.filter(i => S.tasks[i] && !S.tasks[i].done); if (!L.length) return commit();
+  tx(plural(L.length, 'completada', 'completadas'), put => L.forEach(i => { const t = S.tasks[i], p = { done: Date.now() }; if (t.repeat) { const c = nextOf(t, today()); if (S.tasks[c.id]) c.id = uid(); put('tasks', c.id, c); p.spawn = c.id; } put('tasks', i, p); }));
 }
 const placeOf = v => v.some ? 'algún día' : v.when ? relDay(v.when, true).toLowerCase() : 'sin fecha';
 function setWhen(ids, v) {
@@ -328,16 +354,18 @@ function timedOrder(t) {
   return between(L[i - 1], L[i], 'dord');
 }
 function between(a, b, f) { const x = a && (a[f] ?? a.ord), y = b && (b[f] ?? b.ord); return a && b ? (x + y) / 2 : a ? x + 1000 : b ? y - 1000 : Date.now(); }
-function trashTasks(ids) { tx(ids.length > 1 ? plural(ids.length, 'tarea', 'tareas') + ' en la papelera' : 'En la papelera', put => ids.forEach(id => put('tasks', id, { trash: Date.now() }))); }
+function trashTasks(ids) { tx(ids.length > 1 ? plural(ids.length, 'tarea', 'tareas') + ' en la papelera' : 'En la papelera', put => ids.forEach(id => put('tasks', id, { trash: Date.now() })), { merge: 'trash', add: ids.length, many: n => n + ' tareas en la papelera' }); }
 function duplicate(id) { const t = S.tasks[id]; tx('Tarea duplicada', put => { const c = { ...t, id: uid(), done: null, ord: t.ord + .001, dord: (t.dord ?? t.ord) + .001, created: Date.now() }; put('tasks', c.id, c); }); }
 function dupProject(id) {
   const p = S.projects[id], np = { ...p, id: uid(), title: p.title + ' (copia)', done: null, ord: p.ord + .001, created: Date.now() };
   tx('Proyecto duplicado', put => { put('projects', np.id, np); Q.project(id).forEach(t => { const c = { ...t, id: uid(), project: np.id, done: null, created: Date.now() }; put('tasks', c.id, c); }); });
   return np.id;
 }
+// fuera de todo proyecto, una tarea con día no va a la Entrada: conserva su fecha
+const noneOf = L => L.some(t => t && (t.when || t.some)) ? 'Sin proyecto' : 'Entrada';
 function moveTasks(ids, v) {
   const p = v.project && S.projects[v.project], a = v.area && S.areas[v.area];
-  tx(ids.length === 1 && ids[0] === UI.open ? null : `${ids.length > 1 ? 'Movidas' : 'Movida'} a ${p || a ? (p || a).title : 'Entrada'}`, put => ids.forEach((id, i) => put('tasks', id, { project: v.project || null, heading: v.heading || null, area: v.area || null, ord: Date.now() + i, ...(!p && !a ? { when: null, some: false } : {}) })));
+  tx(ids.length === 1 && ids[0] === UI.open ? null : p || a ? `${ids.length > 1 ? 'Movidas' : 'Movida'} a ${(p || a).title}` : noneOf(ids.map(i => S.tasks[i])) === 'Entrada' ? `${ids.length > 1 ? 'Movidas' : 'Movida'} a Entrada` : 'Sin proyecto', put => ids.forEach((id, i) => put('tasks', id, { project: v.project || null, heading: v.heading || null, area: v.area || null, ord: Date.now() + i })));
 }
 
 /* ───────── Guía de inicio (sólo cuando la persona la pide) ───────── */

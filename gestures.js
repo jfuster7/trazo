@@ -36,6 +36,8 @@ document.documentElement.style.setProperty('--ease', EASE); document.documentEle
 document.documentElement.style.setProperty('--bounce', BOUNCE); document.documentElement.style.setProperty('--tb', BOUNCE_T + 's');
 const anim = (el, kf, o = {}) => { if (RM.matches) kf = Object.fromEntries(Object.entries(kf).filter(([k]) => k === 'opacity')); return el.animate(kf, { duration: EASE_T * 1000, easing: EASE, ...o }); };
 
+// el contorno del foco sólo se ve al moverse con teclado
+addEventListener('keydown', e => { if (e.key === 'Tab') document.documentElement.dataset.kb = ''; }, true); addEventListener('pointerdown', () => delete document.documentElement.dataset.kb, true);
 function tick() { try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } }
 
 /* ───────── Entradas y salidas de lista ───────── */
@@ -44,11 +46,11 @@ function capture() {
   const nodes = new Map(), lists = new Map();
   $$('.page:not([hidden]) .list').forEach(l => {
     lists.set(l, { view: l.dataset.view, h: l.offsetHeight });
-    $$('[data-k]', l).forEach(n => { const id = n.dataset.id, open = n.classList.contains('open'), o = { p: n.parentNode, prev: n.previousElementSibling, h: n.offsetHeight, l, id, open }; if (id && (open || id === UI.open)) { o.at = spot(n); o.m = parseFloat(getComputedStyle(n).marginTop) || 0; } nodes.set(n, o); });
+    $$('[data-k]', l).forEach(n => { const id = n.dataset.id, open = n.classList.contains('open'), o = { p: n.parentNode, prev: n.previousElementSibling, h: n.offsetHeight, l, id, open }; if (id && (open || id === UI.open)) { o.at = spot(n); const cs = getComputedStyle(n); o.m = parseFloat(cs.marginTop) || 0; o.mb = parseFloat(cs.marginBottom) || 0; } nodes.set(n, o); });
   });
   return { nodes, lists };
 }
-const [SNAP, SNAP_T] = springCSS(1, .32);
+const SNAP_R = .32, [SNAP, SNAP_T] = springCSS(1, SNAP_R);
 // una animación de alto interrumpida se corta antes de medir: la siguiente sale del punto exacto en el que iba
 const halt = n => { if (!n._an) return; n._an.onfinish = null; n._an.cancel(); n._an = null; n.style.overflow = n.style.clipPath = ''; };
 const clip = (n, kf, end, o, card) => { halt(n); if (card) n.style.clipPath = 'inset(-4px 0 0 round 20px)'; else n.style.overflow = 'hidden'; const a = n._an = anim(n, kf, o); a.onfinish = () => { n._an = null; n.style.overflow = n.style.clipPath = ''; end && end(); }; };
@@ -56,9 +58,9 @@ const clip = (n, kf, end, o, card) => { halt(n); if (card) n.style.clipPath = 'i
 const zoom = (y, open, t) => [['.ed-top .chk > i', '.chk > i', .918, '50% 50%', '50% 50%'], ['.ed-emo:not(.no) > *', '.ti .emo', .935, '50% 50%', '50% 50%'], ['.ed-ti', '.tt', .941, '0 18px', '0 11.5px']].forEach(([e, r, k, oe, or]) => { const x = $(open ? e : r, y); if (!x || e === '.ed-ti' && $('.ed-ti.sm', y.parentNode)) return; x.style.transformOrigin = open ? oe : or; anim(x, { transform: [`scale(${open ? k : 1 / k})`, 'none'] }, t); });
 // Abrir o cerrar una tarea: es la misma fila, que cambia de alto mientras un contenido se funde con el otro
 function morph(y, n, o) {
-  const open = y.classList.contains('open'), h = y._h = y.offsetHeight, m = parseFloat(getComputedStyle(y).marginTop) || 0, t = open ? {} : { easing: SNAP, duration: SNAP_T * 1000 };
+  const open = y.classList.contains('open'), h = y._h = y.offsetHeight, cs = getComputedStyle(y), m = parseFloat(cs.marginTop) || 0, mb = parseFloat(cs.marginBottom) || 0, t = { easing: SNAP, duration: SNAP_T * 1000 }; // abrir y cerrar llevan la misma curva: si pasan a la vez, lo de abajo no va y vuelve
   const a = o.at, b = spot(y), dx = a && b ? a[0] - b[0] : 0, dy = a && b ? a[1] - b[1] : 0, body = $(':scope > .ed, :scope > .row-in', y), old = $(':scope > .ed, :scope > .row-in', n);
-  clip(y, { height: [o.h + 'px', h + 'px'], marginTop: [o.m + 'px', m + 'px'], marginBottom: [o.m + 'px', m + 'px'] }, null, t, true);
+  clip(y, { height: [o.h + 'px', h + 'px'], marginTop: [o.m + 'px', m + 'px'], marginBottom: [(o.mb || 0) + 'px', mb + 'px'] }, null, t, true);
   if (open) y.animate({ opacity: [0, 1] }, { duration: 200, easing: 'ease-out', pseudoElement: '::before' });
   // casilla y título son los mismos y se deslizan a su sitio; sólo se funde lo que los rodea
   $$(open ? '.ed > :not(.ed-top), .ed-emo.no' : '.me, .rt', body.parentNode).forEach(x => x.animate({ opacity: [0, 1] }, { duration: open ? 240 : 200, easing: 'ease-out' })); $$(open ? '.chk, .ti' : '.ed-top', n).forEach(x => { x.style.visibility = 'hidden'; });
@@ -85,7 +87,7 @@ function animate(snap) {
     } else if (o.p.isConnected && !RM.matches) { // se fue: colapsa en su sitio
       const ref = o.prev && o.prev.parentNode === o.p ? o.prev.nextSibling : o.p.firstChild;
       delete n.dataset.k; n.inert = true; n.style.pointerEvents = 'none'; o.p.insertBefore(n, ref);
-      clip(n, { height: [o.h + 'px', '0px'], opacity: [1, 0, 0] }, () => n.remove());
+      clip(n, { height: [o.h + 'px', '0px'], opacity: n._gone ? [0, 0] : [1, 0, 0] }, () => n.remove()); // la que ya ha salido con el dedo no vuelve a verse
     }
   });
   const fresh = new Set();
@@ -117,8 +119,23 @@ function slide(pg, change) {
   });
 }
 // desplazamiento con muelle a la vez que la fila crece; si el dedo toca la página, manda el dedo
-function glide(sc, dy) {
-  const s = new Spring(sc.scrollTop, y => { sc.scrollTop = y; }, { r: .4 }), stop = () => { Spring.live.delete(s); sc.removeEventListener('touchstart', stop); };
+// Si al cerrar, plegar o borrar la página queda más corta de lo que estaba bajada, no se recorta de golpe: guarda su alto y baja con la lista
+function holdPage() {
+  const pg = $$('.page:not([hidden])').filter(p => !p._out).pop(), sc = pg && $('.scroll', pg), wr = sc && $('.wrap', sc); if (!wr || wr._min || !sc.scrollTop) return null;
+  const y = sc.scrollTop, h = wr.offsetHeight, rest = sc.scrollHeight - h; clearTimeout(wr._mh);
+  const limit = () => { const n = sc.scrollTop; wr.style.minHeight = ''; const m = Math.max(0, wr.offsetHeight - $$('[inert]', wr).reduce((x, e) => x + (e._an && !e.classList.contains('was') ? e.offsetHeight : 0), 0) + rest - sc.clientHeight); wr.style.minHeight = h + 'px'; if (Math.abs(sc.scrollTop - n) > .5) sc.scrollTop = n; return m; };
+  wr.style.minHeight = h + 'px';
+  return () => {
+    if (!wr.isConnected || wr._min) return; const max = limit(); if (y <= max + .5) { wr.style.minHeight = ''; if (Math.abs(sc.scrollTop - y) > .5) sc.scrollTop = y; return; }
+    sc.scrollTop = y; glide(sc, max - y, SNAP_R);
+    const free = () => { if (!wr.isConnected || wr._min) return; const m = limit(); if (sc.scrollTop > m + 1) { if (!sc._touch) glide(sc, m - sc.scrollTop, SNAP_R); wr._mh = setTimeout(free, 400); } else wr.style.minHeight = ''; }; wr._mh = setTimeout(free, SNAP_T * 1000 + 80);
+  };
+}
+document.addEventListener('touchstart', e => { const s = e.target.closest && e.target.closest('.scroll'); if (s) s._touch = 1; }, { passive: true, capture: true });
+['touchend', 'touchcancel'].forEach(k => document.addEventListener(k, e => { if (!e.touches.length) $$('.scroll').forEach(s => { s._touch = 0; }); }, true));
+function glide(sc, dy, r = .4) {
+  sc._gl && sc._gl();
+  const s = new Spring(sc.scrollTop, y => { sc.scrollTop = y; }, { r }), stop = sc._gl = () => { Spring.live.delete(s); sc._gl = null; sc.removeEventListener('touchstart', stop); };
   sc.addEventListener('touchstart', stop, { passive: true }); s.to(sc.scrollTop + dy, { done: stop });
 }
 
@@ -150,11 +167,11 @@ document.addEventListener('pointerup', () => { if (!TP) return; const { el, on, 
 /* ───────── Filas: deslizar, mantener pulsado, arrastrar ───────── */
 let R = null; // gesto en curso sobre una fila
 const ACT = 76;
-function rowSpring(row) { const el = $('.row-in', row); if (!row._x) row._x = new Spring(0, x => { el.style.transform = x ? `translate3d(${x}px,0,0)` : ''; paintSwipe(row, x); }); return row._x; }
+function rowSpring(row) { const el = $('.row-in', row); if (!row._x) row._x = new Spring(0, x => { el.style.transform = x ? `translate3d(${x}px,0,0)` : ''; paintSwipe(row, x); if (row._fly && x <= -row.offsetWidth) { const f = row._fly; row._fly = null; f(); } }); return row._x; }
 function paintSwipe(row, x) {
   row.classList.toggle('sw', !!x);
   if (!x) { row.dataset.act = ''; return; }
-  const W = row.offsetWidth, far = -Math.min(W * .56, 250), act = x > ACT ? 'done' : x < far ? 'trash' : x < -ACT ? 'when' : '';
+  const W = row.offsetWidth, far = -W * .56, act = x > ACT ? 'done' : x < far ? 'trash' : x < -ACT ? 'when' : '';
   if (R && R.row === row && act !== row.dataset.act && act) tick();
   row.dataset.act = act; row.style.setProperty('--p', clamp(Math.abs(x) / ACT, 0, 1)); row.style.setProperty('--sx', Math.abs(x) + 'px'); row.dataset.side = x > 0 ? 'l' : 'r';
 }
@@ -162,8 +179,9 @@ document.addEventListener('pointerdown', e => {
   if (e.button || R || !e.isPrimary) return;
   const fab = e.target.closest('.fab'); if (fab) return fabDown(e, fab);
   const inn = e.target.closest('.row-in'); if (!inn || UI.sel) return;
-  const row = inn.parentNode; if (row.classList.contains('open') || row.classList.contains('ghost') || row.dataset.fixed) return;
-  R = { row, id: row.dataset.id, x0: e.clientX, y0: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', tr: new Track(), mode: null, base: row._x ? row._x.x : 0 };
+  const row = inn.parentNode; if (row.classList.contains('open') || row.classList.contains('ghost') || row.dataset.fixed || row._fly || row._gone) return;
+  const fly = row._x && Spring.live.has(row._x) && Math.abs(row._x.x) > 1; if (fly) row._x.set(row._x.x); // se para donde la tocas
+  R = { row, id: row.dataset.id, x0: e.clientX, y0: e.clientY, pid: e.pointerId, mouse: e.pointerType === 'mouse', tr: new Track(), mode: null, fly, base: row._x ? row._x.x : 0 };
   R.tr.add(e.clientX, e.clientY); if (R.mouse) row.classList.add('press'); else R.pt = setTimeout(() => row.classList.add('press'), 90);
   if (!e.target.closest('.chk,.quick')) R.lp = setTimeout(() => R && !R.mode && lift(), 360);
 });
@@ -191,11 +209,15 @@ document.addEventListener('contextmenu', e => { const row = e.target.closest('.r
 
 function endRow(cancel) {
   const r = R; if (!r) return; R = null; clearTimeout(r.lp); clearTimeout(r.pt); r.row.classList.remove('press');
+  if (r.fly && r.mode !== 'swipe') { rowSpring(r.row).to(0); if (!r.mode) { hush(); return; } }
   if (r.mode === 'swipe') {
     hush(); const s = rowSpring(r.row), [vx] = r.tr.v, end = s.x + project(vx, .985), W = r.row.offsetWidth;
-    const act = cancel ? '' : r.row.dataset.act || (Math.abs(s.x) > 34 && end > ACT * 1.3 ? 'done' : Math.abs(s.x) > 34 && end < -ACT * 1.3 ? 'when' : '');
+    // si el dedo ya volvía, es que se ha arrepentido; un lanzamiento rápido programa, nunca borra
+    const back = Math.abs(vx) > 150 && Math.sign(vx) === -Math.sign(s.x);
+    let act = cancel || back ? '' : r.row.dataset.act || (Math.abs(s.x) > 34 && end > ACT * 1.3 ? 'done' : Math.abs(s.x) > 34 && end < -ACT * 1.3 ? 'when' : '');
+    if (act === 'trash' && Math.abs(vx) > 900 && s.x > -W * .85) act = 'when';
     release();
-    if (act === 'trash') { s.to(-W - 20, { v: vx, r: .3, done: () => { trashTasks([r.id]); s.set(0); } }); return; }
+    if (act === 'trash') { r.row._fly = () => { s.set(-W - 20); r.row._gone = 1; trashTasks([r.id]); if (r.row.isConnected && !r.row.inert) { r.row._gone = 0; s.set(0); } }; s.to(-W * 1.25, { v: vx, r: .3 }); return; }
     s.to(0, { v: vx, d: act ? .82 : 1, r: .36 });
     if (act === 'done') toggleDone(r.id);
     if (act === 'when') pickWhen([r.id]);
@@ -205,7 +227,7 @@ function endRow(cancel) {
 /* ───────── Levantar y reordenar ───────── */
 function layout(list, sc) { // posiciones en el contenido, inmunes al scroll
   const off = sc.scrollTop - sc.getBoundingClientRect().top;
-  return $$('.g-head,.row', list).filter(n => n.offsetParent && !n.closest('[inert]')).map(n => { const b = n.getBoundingClientRect(); return { n, top: b.top + off, h: b.height, head: n.classList.contains('g-head') }; });
+  return $$('.g-head,.d-head,.row', list).filter(n => n.offsetParent && !n.closest('[inert]')).map(n => { const b = n.getBoundingClientRect(); return { n, top: b.top + off, h: b.height, head: !n.classList.contains('row') }; });
 }
 function lift() {
   const r = R, row = r.row, list = row.closest('.list'), sc = row.closest('.scroll'); clearTimeout(r.lp);
@@ -251,7 +273,7 @@ function drop(r, cancel) {
   const fin = () => { row.classList.remove('lift', 'mini'); document.body.classList.remove('dragging'); row.style.transform = ''; clean(r.items); release(); };
   if (!cancel && day) { // sobre un día: se encoge hacia él
     const o = row.animate({ opacity: [.9, 0], transform: [row.style.transform, row.style.transform + ' scale(.3)'] }, { duration: 160, easing: 'ease-in', fill: 'forwards' });
-    o.onfinish = () => { fin(); dayPop(day); setWhen([r.id], { when: day }); setTimeout(() => o.cancel(), 0); }; return;
+    o.onfinish = () => { fin(); row._gone = 1; dayPop(day); setWhen([r.id], { when: day }); setTimeout(() => { o.cancel(); if (row.isConnected && !row.inert) row._gone = 0; }, 0); }; return;
   }
   const to = cancel || !r.can ? r.i : r.to, it = r.items[to];
   const Y = to === r.i ? 0 : to > r.i ? it.top + it.h - r.h - r.top : it.top - r.top;
@@ -259,9 +281,14 @@ function drop(r, cancel) {
   r.s.to(1, { d: 1 }); r.o.to(0); sx.to(0, { v: r.moved ? vx * .4 : 0 });
   if (!r.moved && !cancel) openRowMenu(r.id, row);
   sy.to(Y, { v: r.moved ? clamp(vy, -1500, 1500) : 0, done: () => {
-    r.s.set(1); r.o.set(0); fin(); if (to === r.i) return;
-    const o = r.items.slice(); o.splice(to, 0, o.splice(r.i, 1)[0]); reorder(r.id, r.list, neighbours(o, to));
+    r.s.set(1); r.o.set(0); if (to === r.i) return fin();
+    const o = r.items.slice(); o.splice(to, 0, o.splice(r.i, 1)[0]); const nb = neighbours(o, to); flip(r.list, () => { fin(); reorder(r.id, r.list, nb); });
   } });
+}
+function flip(list, change) {
+  const all = () => $$('.g-head,.d-head,.row', list).filter(n => !n.closest('[inert]')), key = n => n.classList.contains('ghost') ? n : n.dataset.id || 'g:' + n.dataset.group, card = list.closest('.main'), h0 = card.offsetHeight, was = new Map(all().map(n => [key(n), n.getBoundingClientRect().top])), T = { easing: SNAP, duration: SNAP_T * 1000 };
+  change(); if (!list.isConnected) return; const h1 = card.offsetHeight; if (Math.abs(h1 - h0) > .5) anim(card, { height: [h0 + 'px', h1 + 'px'] }, T);
+  all().map(n => [n, was.get(key(n)) - n.getBoundingClientRect().top]).forEach(([n, d]) => Math.abs(d) > .5 && anim(n, { transform: [`translateY(${d}px)`, 'none'] }, T));
 }
 function neighbours(o, i) { // vecinas dentro del mismo grupo y cabecera que manda
   let h = i; while (h >= 0 && !o[h].head) h--;
@@ -269,9 +296,10 @@ function neighbours(o, i) { // vecinas dentro del mismo grupo y cabecera que man
   return { group: h >= 0 ? o[h].n.dataset.group : null, prev: row(i - 1), next: row(i + 1) };
 }
 function reorder(id, list, { group, prev, next }) {
-  const k = list.dataset.drop, f = k === 'day' ? 'dord' : 'ord', a = S.tasks[prev], b = S.tasks[next], p = { [f]: between(a, b, f) };
+  const k = list.dataset.drop, f = k === 'day' || k === 'plan' ? 'dord' : 'ord', a = S.tasks[prev], b = S.tasks[next], p = { [f]: between(a, b, f) };
   if (k === 'day' && group != null) { p.slot = group; const t = S.tasks[id]; if (t.time && slotOf(t.time) !== group) p.time = null; if (t.when && t.when < today()) p.when = today(); }
   if (k === 'project') p.heading = group || null;
+  if (k === 'plan' && group) p.when = group;
   tx(null, put => put('tasks', id, p), { anim: false });
 }
 const dayPop = d => { const n = $(`.day[data-day="${d}"] b`); n && anim(n, { transform: ['scale(1.5)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 1000 }); };
@@ -280,13 +308,15 @@ const dayPop = d => { const n = $(`.day[data-day="${d}"] b`); n && anim(n, { tra
 let F = null;
 function fabDown(e, el) {
   if (!el._s) { el._p = [0, 0, 1]; const dr = i => v => { el._p[i] = v; el.style.transform = `translate3d(${el._p[0]}px,${el._p[1]}px,0) scale(${el._p[2]})`; }; el._s = [new Spring(0, dr(0), { d: .78, r: .42 }), new Spring(0, dr(1), { d: .78, r: .42 }), new Spring(1, dr(2), { d: .7, r: .3 })]; }
+  [0, 1].forEach(i => Spring.live.has(el._s[i]) && el._s[i].set(el._p[i]));
   F = { el, pid: e.pointerId, x0: e.clientX - el._p[0], y0: e.clientY - el._p[1], cx: e.clientX, cy: e.clientY, tr: new Track(), moved: false };
   F.tr.add(e.clientX, e.clientY); el._s[2].to(.92); try { el.setPointerCapture(e.pointerId); } catch (_) { }
 }
 function fabMove(e) {
   F.cx = e.clientX; F.cy = e.clientY; F.tr.add(e.clientX, e.clientY);
   if (!F.moved) {
-    if (Math.hypot(e.clientX - F.x0, e.clientY - F.y0) < 10) return;
+    const dx = e.clientX - F.x0 - F.el._p[0], dy = e.clientY - F.y0 - F.el._p[1], far = Math.hypot(dx, dy); if (far < 10) return;
+    F.x0 += dx * 10 / far; F.y0 += dy * 10 / far; // arranca desde donde está, sin el tirón del umbral
     F.moved = true; G.busy = 1; F.el._s[2].to(1.06); document.body.classList.add('dragging'); F.el.classList.add('fly');
     const pg = $$('.page:not([hidden])').pop(); F.sc = $('.scroll', pg); F.list = $$('.list[data-drop]', pg)[0];
     if (F.list) { F.items = layout(F.list, F.sc); F.h = 46; F.mark = document.createElement('div'); F.mark.className = 'mark'; F.mark.textContent = 'Nueva tarea'; F.list.append(F.mark); }
@@ -307,14 +337,14 @@ function fabPaint() {
 }
 function fabUp(cancel) {
   const f = F; F = null; const el = f.el, [vx, vy] = f.moved ? f.tr.v : [0, 0];
-  el._s[2].to(1); if (!f.moved) return; // el toque simple llega como click: así el teclado de iOS se abre y conserva el foco
+  el._s[2].to(1); if (!f.moved) { [0, 1].forEach(i => el._p[i] && el._s[i].to(0)); return; } // el toque simple llega como click: así el teclado de iOS se abre y conserva el foco
   hush(); el.classList.remove('fly'); document.body.classList.remove('dragging'); f.day && f.day.classList.remove('over');
   el._s[0].to(0, { v: vx }); el._s[1].to(0, { v: vy });
   let preset = null, at = null;
   if (!cancel && f.day) preset = { when: f.day.dataset.day };
   else if (!cancel && f.list && f.to >= 0) {
-    const o = f.items.slice(); o.splice(f.to, 0, { n: { dataset: {} } }); const nb = neighbours(o, f.to), k = f.list.dataset.drop, fld = k === 'day' ? 'dord' : 'ord';
-    preset = { [fld]: between(S.tasks[nb.prev], S.tasks[nb.next], fld) }; if (k === 'day') preset.slot = nb.group || ''; if (k === 'project') preset.heading = nb.group || null;
+    const o = f.items.slice(); o.splice(f.to, 0, { n: { dataset: {} } }); const nb = neighbours(o, f.to), k = f.list.dataset.drop, fld = k === 'day' || k === 'plan' ? 'dord' : 'ord';
+    preset = { [fld]: between(S.tasks[nb.prev], S.tasks[nb.next], fld) }; if (k === 'day') preset.slot = nb.group || ''; if (k === 'plan' && nb.group) preset.when = nb.group; if (k === 'project') preset.heading = nb.group || null;
     const i = f.items[f.to] || f.items[f.to - 1]; if (i) at = { n: i.n, end: !f.items[f.to] };
   }
   if (f.items) clean(f.items); if (f.mark) { f.mark.remove(); f.list.style.paddingBottom = ''; } release();
@@ -324,13 +354,14 @@ function fabUp(cancel) {
 /* ───────── Páginas apiladas: entrar y volver arrastrando ───────── */
 function pageSpring(pg) {
   if (!pg._x) pg._x = new Spring(1, p => { // 1 = fuera por la derecha · 0 = en su sitio
-    pg.style.transform = p ? `translate3d(${p * 100}%,0,0)` : ''; const u = under(pg);
+    pg.style.transform = p ? `translate3d(${p * 100}%,0,0)` : ''; const u = pg._out && !topmost(pg) ? null : under(pg); // la que sale no mueve lo de debajo si ya ha entrado otra
     if (u) { u.style.transform = p < 1 ? `translate3d(${(p - 1) * 24}%,0,0)` : ''; u.style.filter = p < 1 ? `brightness(${1 - (1 - p) * .06})` : ''; }
   }, { r: .4 });
   return pg._x;
 }
-const under = pg => { let u = pg.previousElementSibling; while (u && (u.hidden || !u.classList.contains('page'))) u = u.previousElementSibling; return u; };
-const settle = pg => { const u = under(pg); if (u) u.style.transform = u.style.filter = ''; };
+const under = pg => { let u = pg.previousElementSibling; while (u && (u.hidden || u._out || !u.classList.contains('page'))) u = u.previousElementSibling; return u; };
+const topmost = pg => !pg.nextElementSibling || !pg.nextElementSibling.classList.contains('page');
+const settle = pg => { const u = topmost(pg) && under(pg); if (u) u.style.transform = u.style.filter = ''; };
 // La búsqueda no entra deslizándose: su campo ya tiene el foco y, si se moviera, el cursor de iOS se vería primero donde empieza la animación
 const still = pg => pg.dataset.page.startsWith('search');
 function pushIn(pg) {
@@ -338,7 +369,8 @@ function pushIn(pg) {
   pageSpring(pg).set(0); settle(pg); anim(pg, { opacity: [0, 1] }, { duration: 200, easing: 'ease-out' });
   $$('.wrap > :not(.find)', pg).forEach(n => anim(n, { transform: ['translateY(-12px)', 'none'] }, { duration: 380 }));
 }
-function popOut(pg, v = 0) { if (pg._out) return; pg._out = 1; pg.style.pointerEvents = 'none'; const fin = () => { settle(pg); UI.stack.pop(); commit({ anim: false }); };
+function popOut(pg, v = 0) { if (pg._out) return; pg._out = 1; pg.style.pointerEvents = 'none'; const u = under(pg), from = (UI.stack.find(s => s.key === pg.dataset.page) || {}).from; if (u && topmost(pg)) u.inert = false; // lo de debajo responde desde ya
+  const fin = () => { settle(pg); UI.stack = UI.stack.filter(s => s.key !== pg.dataset.page); commit({ anim: false }); focusBack(from); };
   if (still(pg) && !v && !pageSpring(pg).x) { const i = $('input', pg); i && i.blur(); anim(pg, { opacity: [1, 0] }, { duration: 170, easing: 'ease-in', fill: 'forwards' }).onfinish = fin; return; }
   pageSpring(pg).to(1, { v, r: .36, done: fin }); }
 let P = null;
@@ -353,7 +385,7 @@ document.addEventListener('touchmove', e => {
   if (!P.on) { if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx) || dx < -8) { P = null; return; } if (dx < 10) return; P.on = true; P.x0 += 10; P.b = pageSpring(P.pg).x; if (R) { endRow(true); } G.busy = 1; }
   e.preventDefault(); pageSpring(P.pg).set(clamp(P.b + (t.clientX - P.x0) / P.pg.offsetWidth, 0, 1));
 }, { passive: false });
-const edgeEnd = () => { const p = P; P = null; if (!p || !p.on) return; hush(); release(); const W = p.pg.offsetWidth, s = pageSpring(p.pg), v = p.tr.v[0] / W; if (s.x + project(v) > .5) popOut(p.pg, v); else s.to(0, { v, done: () => settle(p.pg) }); };
+const edgeEnd = () => { const p = P; P = null; if (!p || !p.on) return; hush(); release(); const W = p.pg.offsetWidth, s = pageSpring(p.pg), v = p.tr.v[0] / W; if (s.x + project(v) > .5) { if (UI.open) closeTask(); popOut(p.pg, v); } else s.to(0, { v, done: () => settle(p.pg) }); };
 document.addEventListener('touchend', edgeEnd); document.addEventListener('touchcancel', edgeEnd);
 
 /* ───────── Tirar hacia abajo para buscar ───────── */
@@ -377,13 +409,13 @@ function sheetIn(el, scrim, close) {
   const H = () => el.offsetHeight + 40;
   const s = el._y = new Spring(H(), y => { el.style.transform = `translate3d(0,${y}px,0)`; scrim.style.opacity = clamp(1 - y / H(), 0, 1); }, { d: 1, r: .38 });
   s.set(H()).to(0); let g = null;
-  const start = (x, y, tgt) => { const b = tgt.closest('.sheet-body'); if (tgt.closest('.hs,input,textarea,select')) return; if (b && b.contains(tgt) && b.scrollTop > 0) return; g = { x, y, tr: new Track(), base: s.x }; g.tr.add(x, y); };
+  const start = (x, y, tgt) => { const b = tgt.closest('.sheet-body'); if (tgt.closest('.hs,input,textarea,select')) return; if (b && b.contains(tgt) && b.scrollTop > 0) return; const fast = Spring.live.has(s) && s.x > 24; if (Spring.live.has(s)) s.set(s.x); g = { x, y, fast, tr: new Track(), base: s.x }; g.tr.add(x, y); }, rest = () => { if (s.x && !el._out) s.to(0); };
   const move = (x, y, e) => {
     if (!g) return; const dy = y - g.y; g.tr.add(x, y);
-    if (!g.on) { if (Math.abs(x - g.x) > 10 && Math.abs(x - g.x) > Math.abs(dy)) { g = null; return; } if (Math.abs(dy) < 7) return; const b = $('.sheet-body', el); if (dy < 0 && b && b.scrollHeight > b.clientHeight + 1) { g = null; return; } g.on = 1; g.y = y; return; }
+    if (!g.on) { if (Math.abs(x - g.x) > 10 && Math.abs(x - g.x) > Math.abs(dy)) { g = null; return rest(); } if (Math.abs(dy) < 7) return; const b = $('.sheet-body', el); if (dy < 0 && b && b.scrollHeight > b.clientHeight + 1) { g = null; return rest(); } g.on = 1; g.y = y; return; }
     if (e.cancelable) e.preventDefault(); const p = g.base + y - g.y; s.set(p < 0 ? rubber(p, 300, .3) : p);
   };
-  const end = () => { const o = g; g = null; if (!o || !o.on) return; hush(); const v = o.tr.v[1]; if (s.x + project(v) > H() * .45) close(v); else s.to(0, { v, d: .85 }); };
+  const end = () => { const o = g; g = null; if (!o) return; if (!o.on) { if (o.fast) hush(); return rest(); } hush(); const v = o.tr.v[1]; if (s.x + project(v) > H() * .45) close(v); else s.to(0, { v, d: .85 }); };
   el.addEventListener('touchstart', e => start(e.touches[0].clientX, e.touches[0].clientY, e.target), { passive: true });
   el.addEventListener('touchmove', e => move(e.touches[0].clientX, e.touches[0].clientY, e), { passive: false });
   el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
@@ -397,5 +429,8 @@ function popInCard(el, scrim) {
   const b = el.getBoundingClientRect(); if (lastTap) el.style.transformOrigin = `${clamp(lastTap[0] - b.left, 0, b.width)}px ${clamp(lastTap[1] - b.top, 0, b.height)}px`; el._sc = scrim;
   scrim.animate({ opacity: [0, 1] }, { duration: 240, easing: 'ease-out' }); el.animate({ opacity: [0, 1] }, { duration: 140, easing: 'ease-out' }); anim(el, { transform: ['scale(.82)', 'none'] }, { duration: 420 });
 }
-function popOutCard(el, v, done) { el.style.pointerEvents = 'none'; const o = { duration: 170, easing: 'ease-in', fill: 'forwards' }; el._sc.animate({ opacity: [1, 0] }, o); el.animate(RM.matches ? { opacity: [1, 0] } : { opacity: [1, 0], transform: ['none', 'scale(.92)'] }, o).onfinish = done; }
+function popOutCard(el, v, done) { // sale desde donde esté, aunque aún estuviera entrando
+  el.style.pointerEvents = 'none'; const o = { duration: 170, easing: 'ease-in', fill: 'forwards' }, now = n => { const c = getComputedStyle(n), a = +c.opacity, t = c.transform; n.getAnimations().forEach(x => x.cancel()); return [a, t]; }, [a, t] = now(el), [b] = now(el._sc);
+  el._sc.animate({ opacity: [b, 0] }, o); el.animate(RM.matches ? { opacity: [a, 0] } : { opacity: [a, 0], transform: [t, 'scale(.92)'] }, o).onfinish = done;
+}
 function sheetOut(el, v, done) { if (el._out) return; el._out = 1; el.style.pointerEvents = 'none'; el._y.to(el.offsetHeight + 40, { v: v || 0, d: 1, r: .32, done }); }

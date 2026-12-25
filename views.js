@@ -4,7 +4,7 @@ const { h, html, render, useState, useEffect, useLayoutEffect, useRef, useMemo }
 const UI = { tab: 'hoy', stack: [], day: today(), dir: 0, seg: 'todo', open: null, sheets: [], card: null, menu: null, toast: null, sel: null, edit: null, linger: new Map(), folded: {} };
 const root = document.getElementById('app');
 let booted = false;
-function commit({ anim: a = true } = {}) { const s = a && booted ? capture() : null; render(html`<${App} />`, root); fitAll(); if (s) animate(s); const r = UI.open && $('.page:not([hidden]) .row.open'); if (UI.open && !r && booted) { UI.open = UI.hold = null; return commit({ anim: a }); } if (r && r._eh && !G.busy && $('.ed', r).offsetHeight > r._eh + 2) seeOpen(r); }
+function commit({ anim: a = true } = {}) { const s = a && booted ? capture() : null, keep = s && holdPage(); render(html`<${App} />`, root); fitAll(); keep && keep(); if (s) animate(s); const r = UI.open && $('.page:not([hidden]) .row.open'); if (UI.open && !r && booted) { UI.open = UI.hold = null; return commit({ anim: a }); } if (r && r._eh && !G.busy && $('.ed', r).offsetHeight > r._eh + 2) seeOpen(r); }
 const go = (patch, o) => { Object.assign(UI, patch); commit(o); };
 
 const Ic = ({ n, s = 20, w = 1.75, c = '' }) => html`<svg class=${'ic ' + c} width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=${w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: ICONS[n] || '' }}></svg>`;
@@ -14,7 +14,7 @@ const NAVG = { ':nav-hoy': 0, ':nav-proyectos': 1, ':nav-ajustes': 2 }, GLYPH = 
 function em1(e) {
   if (!e || e[0] !== ':') return e;
   const nav = e in NAVG, d = nav ? NAV[NAVG[e]][2] : GLYPH.get(e);
-  return d ? html`<svg class="gl" viewBox=${nav ? '1.5 1.5 21 21' : '0 0 256 256'} fill="currentColor" fill-rule=${nav ? 'evenodd' : null} aria-hidden="true"><path d=${d} /></svg>` : '';
+  return d ? html`<svg class="gl" viewBox=${NAVG[e] === 2 ? '0 0 24 24' : nav ? '1.5 1.5 21 21' : '0 0 256 256'} fill="currentColor" fill-rule=${nav ? 'evenodd' : null} aria-hidden="true"><path d=${d} /></svg>` : '';
 }
 const TINT = ['#e4e4e4', '#d8f3dc', '#dedcfb', '#cfd5fb', '#fde2d3', '#fff0b8', '#fbd9e6', '#cdeef2'];
 // un título que al ampliarse saltaría a otra línea se queda a su tamaño, para que las palabras no cambien de sitio
@@ -60,34 +60,41 @@ const Chk = ({ on, onTap, label, cls = '' }) => html`<button class=${'chk ' + cl
 const whereOf = t => (S.projects[t.project] || S.areas[t.area] || {}).title || '';
 function metaOf(t, ctx) {
   const m = [], T = today();
-  if (!ctx.date && ctx.day && t.when && t.when < T && !t.done) m.push(html`<span>Desde ${relDay(t.when) === 'Ayer' ? 'ayer' : 'el ' + relDay(t.when).toLowerCase()}</span>`);
+  if (!ctx.date && ctx.day && t.when && t.when < T && (!t.done || UI.linger.has(t.id))) m.push(html`<span>Desde ${relDay(t.when) === 'Ayer' ? 'ayer' : 'el ' + relDay(t.when).toLowerCase()}</span>`);
   if (t.check && t.check.length) m.push(html`<span class="mi"><${Ic} n="list-checks" s=${13} w=${2} />${t.check.filter(c => c.d).length}/${t.check.length}</span>`);
   (t.tags || []).forEach(g => m.push(html`<span class="hash">#${g}</span>`));
   return m;
 }
-function Due({ d, done }) { const n = diffDays(d, today()); return html`<span class=${'due' + (n < 0 && !done ? ' late' : n === 0 && !done ? ' now' : '')}><${Ic} n="flag" s=${13} w=${2} />${n === 0 ? 'Hoy' : relDay(d)}</span>`; }
+function Due({ d, done, on }) { const n = diffDays(d, today()); return html`<span class=${'due' + (n < 0 && !done ? ' late' : n === 0 && !done ? ' now' : '')}><${Ic} n="flag" s=${13} w=${2} />${on === d ? 'Límite' : n === 0 ? 'Hoy' : relDay(d)}</span>`; }
+// ancho real de un texto con la letra de la app: decide si algo cabe a la derecha o baja a la segunda línea
+const inkCtx = document.createElement('canvas').getContext('2d'), inkMem = new Map();
+function inkW(s, size, w = 400, ls = 0) { const k = w + '/' + size + s; let x = inkMem.get(k); if (x == null) { if (inkMem.size > 1500) inkMem.clear(); inkCtx.font = `${w} ${size}px ${getComputedStyle(document.body).fontFamily}`; inkMem.set(k, x = inkCtx.measureText(s).width + s.length * ls); } return x; }
+document.fonts && document.fonts.ready.then(() => { inkMem.clear(); booted && whenIdle(() => commit({ anim: false })); });
 function Row({ t, ctx = {}, g = '' }) {
   if (UI.open === t.id && !ctx.ghost && !ctx.trash) return html`<${Editor} key=${t.id} t=${t} g=${g} />`;
-  const em = emojiOf(t), place = ctx.where ? whereOf(t) : '', meta = metaOf(t, ctx), time = [ctx.date && t.when ? relDay(t.when) : '', ctx.done && t.done ? pad(new Date(t.done).getHours()) + ':' + pad(new Date(t.done).getMinutes()) : t.time || ''].filter(Boolean).join(', '), due = t.due && !(ctx.done && t.done) ? t.due : null;
-  // si los datos de la derecha estrechan el título, la hora y el límite bajan a la segunda línea
-  const wide = (t.title || '').length * 7.6 + (em ? 23 : 0) + (t.notes ? 20 : 0) + (t.repeat ? 20 : 0) + (time ? time.length * 7.2 + 10 : 0) + (due ? relDay(due).length * 7.6 + 28 : 0) + (place ? Math.min(place.length * 6.6 + 26, 80) : 0) + (ctx.quick ? 34 : 0), low = (time || due) && wide > Math.min(innerWidth, 652) - 98, tm = time ? html`<span>${time}</span>` : '', du = due ? html`<${Due} d=${due} done=${t.done} />` : '';
+  const em = emojiOf(t), place = ctx.where ? whereOf(t) : '', meta = metaOf(t, ctx), time = [ctx.date && t.when ? relDay(t.when) : '', ctx.done && t.done ? pad(new Date(t.done).getHours()) + ':' + pad(new Date(t.done).getMinutes()) : t.time || ''].filter(Boolean).join(', '), due = t.due && !ctx.ghost && !(ctx.done && t.done) ? t.due : null;
+  // lo de la derecha se queda ahí sólo si el título cabe entero en su línea; si no, baja: primero el proyecto y luego la hora y el límite
+  const room = Math.min(innerWidth, 620) - (innerWidth < 375 ? 24 : 32) - 78 - (em ? 23 : 0) - (ctx.quick ? 34 : 0), T = inkW(t.title || 'Sin título', 16, 400, -.176), side = [t.notes && 13, t.repeat && !ctx.ghost && 13, time && inkW(time, 14), due && inkW(ctx.on === due ? 'Límite' : relDay(due), 14, 520) + 17].filter(Boolean);
+  const rt = side.length ? side.reduce((a, b) => a + b + 7, 1) : 0, down = place && T + rt + 24 + Math.min(inkW(place, 12.5), 134) > room, low = (time || due) && T + rt > room, tm = time ? html`<span>${time}</span>` : '', du = due ? html`<${Due} d=${due} done=${t.done} on=${ctx.on} />` : '';
   if (low) meta.unshift(tm, du);
+  if (down) meta.push(html`<span class="in-p">${place}</span>`);
   const sel = UI.sel && UI.sel.has(t.id);
   const tap = () => { if (ctx.trash) return trashMenu(t, 'tasks'); if (ctx.ghost) return toast(`Se repite: ${repLabel(t.repeat).toLowerCase()}`); if (UI.sel) { sel ? UI.sel.delete(t.id) : UI.sel.add(t.id); tick(); return commit({ anim: false }); } openTask(t.id); };
+  const say = [t.title || 'Sin título', time, due && (due < today() && !t.done ? 'atrasada, límite ' : 'límite ') + relDay(due, true).toLowerCase(), place && 'en ' + place, t.repeat && 'se repite', t.notes && 'con notas', t.check && t.check.length && `${t.check.filter(c => c.d).length} de ${t.check.length} pasos`, ...(t.tags || []).map(g => 'etiqueta ' + g)].filter(Boolean).join(', ');
   return html`<div class=${'row' + (t.done ? ' done' : '') + (ctx.ghost ? ' ghost' : '') + (sel ? ' sel' : '')} data-id=${t.id} data-k=${ctx.ghost ? null : 'r'} data-fixed=${ctx.trash ? 1 : null}>
     <div class="row-bg" aria-hidden="true"><span class="a-done"><${Ic} n="check" s=${18} w=${2.6} /></span><span class="a-when"><${Ic} n="calendar-days" s=${18} w=${2} /></span><span class="a-trash"><${Ic} n="trash-2" s=${18} w=${2} /></span></div>
     <div class="row-in" onClick=${e => { e.stopPropagation(); tap(); }}>
-      ${UI.sel && !ctx.ghost ? html`<span class=${'chk pick' + (sel ? ' on' : '')}><${Box} round /></span>` : ctx.ghost ? html`<span class="chk"><${Ic} n="repeat" s=${15} w=${2} /></span>` : html`<${Chk} on=${t.done} cls=${ctx.round ? 'round' : ''} label=${'Completar ' + t.title} onTap=${() => ctx.trash ? trashMenu(t, 'tasks') : toggleDone(t.id)} />`}
-      <div class="tx" role="button" tabindex="0" onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); tap(); } if (e.key === ' ') { e.preventDefault(); toggleDone(t.id); } }}><div class="ti">${em ? html`<span class="emo">${em1(em)}</span>` : ''}<span class="tt"><span>${t.title || 'Sin título'}</span></span></div>${meta.length ? html`<div class=${'me' + (em ? ' in' : '')}>${meta}</div>` : ''}</div>
-      <div class="rt">${t.notes ? html`<${Ic} n="list" s=${13} w=${2} c="hasn" />` : ''}${t.repeat && !ctx.ghost ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${low ? '' : tm}${low ? '' : du}</div>${place ? html`<span class="ptag" style=${`min-width:min(${place.length * .6 + 1.5}em,72px)`}>${place}</span>` : ''}
+      ${UI.sel && !ctx.ghost ? html`<span aria-hidden="true" class=${'chk pick' + (sel ? ' on' : '')}><${Box} round /></span>` : ctx.ghost ? html`<span class="chk"><${Ic} n="repeat" s=${15} w=${2} /></span>` : html`<${Chk} on=${t.done} cls=${ctx.round ? 'round' : ''} label=${'Completar ' + t.title} onTap=${() => ctx.trash ? trashMenu(t, 'tasks') : toggleDone(t.id)} />`}
+      <div class="tx" role=${UI.sel && !ctx.ghost ? 'checkbox' : 'button'} aria-checked=${UI.sel && !ctx.ghost ? !!sel : null} aria-label=${say} tabindex="0" onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); tap(); } if (e.key === ' ') { e.preventDefault(); toggleDone(t.id); } }}><div class="ti">${em ? html`<span class="emo">${em1(em)}</span>` : ''}<span class="tt"><span>${t.title || 'Sin título'}</span></span></div>${meta.length ? html`<div class=${'me' + (em ? ' in' : '')}>${meta}</div>` : ''}</div>
+      <div class="rt" aria-hidden="true">${t.notes ? html`<${Ic} n="list" s=${13} w=${2} c="hasn" />` : ''}${t.repeat && !ctx.ghost ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${low ? '' : tm}${low ? '' : du}</div>${place && !down ? html`<span class="ptag" aria-hidden="true">${place}</span>` : ''}
       ${ctx.quick && !t.done && !UI.sel ? html`<button class="quick" aria-label=${'Pasar a ' + relDay(ctx.quick, true)} onClick=${e => { e.stopPropagation(); dayPop(ctx.quick); setWhen([t.id], { when: ctx.quick }); }}><${Ic} n="plus" s=${16} w=${2.2} /></button>` : ''}
     </div></div>`;
 }
 
 /* ───────── Tarea abierta en su sitio ───────── */
 function openTask(id) {
-  if (UI.open) closeTask(false); UI.open = id; UI.hold = hold(S.tasks[id]); commit(); const r = $('.page:not([hidden]) .row.open'); if (!r) return;
-  seeOpen(r);
+  if (UI.open) closeTask(false); UI.open = id; UI.hold = hold(S.tasks[id]); UI.was = S.tasks[id].title; commit(); const r = $('.page:not([hidden]) .row.open'); if (!r) return;
+  seeOpen(r); r.focus({ preventScroll: true });
 }
 // si la tarea abierta no cabe, la página la acompaña: al desplegarse y cuando crece (una fecha, un paso…)
 function seeOpen(r) {
@@ -101,15 +108,22 @@ function closeTask(c = true) {
   if (t) {
     const m = t.title.match(LEAD), ch = (t.check || []).filter(x => x.t.trim()); let p = {};
     if (m && t.title.length > m[0].length) p = { title: t.title.slice(m[0].length), emoji: m[1] };
+    if (!t.title.trim() && UI.was) p.title = UI.was; // un título vaciado sin querer no se pierde
     if (ch.length !== (t.check || []).length) p.check = ch;
     if (Object.keys(p).length) { S.tasks[id] = { ...t, ...p }; touch('tasks/' + id); }
   }
-  const h = UI.hold, n = S.tasks[id]; UI.hold = null; c && commit();
-  // si al cerrarla se va a otra lista, se dice adónde y se puede deshacer
-  if (c && h && n && !n.done && !n.trash && !$(`.page:not([hidden]) [data-id="${id}"]:not([inert])`)) {
+  const h = UI.hold, n = S.tasks[id]; UI.hold = null; const gone = h && n && !n.done && !n.trash && !inView(id); c && commit(); if (c) { const b = $(`.page:not([hidden]) [data-id="${id}"]:not([inert]) .tx`); b && document.activeElement === document.body && b.focus({ preventScroll: true }); }
+  // si al cerrarla se va a otra lista, se dice adónde y se puede deshacer, se cierre como se cierre
+  if (gone) {
     const to = S.projects[n.project] || S.areas[n.area], moved = n.when === h.when && !!n.some === !!h.some;
-    toast(moved ? 'Movida a ' + (to ? to.title : 'Entrada') : n.when ? cap(para(n.when)) : cap(placeOf(n)), () => { S.tasks[id] = { ...S.tasks[id], ...h }; touch('tasks/' + id); commit(); });
+    const say = () => toast(moved ? 'Movida a ' + (to ? to.title : 'Entrada') : n.when ? cap(para(n.when)) : cap(placeOf(n)), () => { const o = {}; Object.keys(h).forEach(k => { if (k !== 'ord' && k !== 'dord' || S.tasks[id][k] !== h[k]) o[k] = h[k]; }); S.tasks[id] = { ...S.tasks[id], ...o }; touch('tasks/' + id); commit(); });
+    c ? say() : setTimeout(say);
   }
+}
+// ¿sigue la tarea en la lista que se está viendo?
+function inView(id) {
+  const p = topOf(), L = p ? p.type === 'project' ? Q.project(p.id) : p.type === 'area' ? Q.area(p.id) : p.type !== 'search' && Q[p.type] ? Q[p.type]() : null : UI.tab !== 'hoy' ? null : UI.seg === 'todo' ? Q.day(UI.day) : UI.seg === 'loose' ? Q.loose() : Q.doneOn(UI.day);
+  return !L || L.some(t => t.id === id);
 }
 const editTask = (id, p, c) => { S.tasks[id] = { ...S.tasks[id], ...p }; touch('tasks/' + id); if (c) commit(); };
 const remOf = n => (n < 60 ? n + ' min' : n / 60 + ' h') + ' antes';
@@ -122,25 +136,26 @@ const chipsOf = t => {
   (t.tags || []).forEach(g => c.push({ k: 'tags', icon: 'tag', label: g }));
   return c;
 };
+const step = (el, v) => { if (!el || el._i) return; el._i = 1; el.value = v; toFit.add(el); requestAnimationFrame(fitAll); };
 function Editor({ t, g }) {
   const id = t.id, up = (p, c) => editTask(id, p, c), nowCheck = useRef(null);
   const check = t.check || [];
   const addCheck = after => { const n = { id: uid(), t: '', d: false }, L = check.slice(); L.splice(after == null ? L.length : after + 1, 0, n); nowCheck.current = n.id; up({ check: L }, true); };
   const acts = { when: () => pickWhen([id]), due: () => pickDue(t.due, d => up({ due: d }, true)), move: () => pickMove([id]), tags: () => pickTags(t.tags, v => up({ tags: v }, true)) };
   const em = emojiOf(t), emo = html`<button class=${'ed-emo' + (em ? '' : ' no')} aria-label="Cambiar emoji" onClick=${() => pickEmoji(e => up({ emoji: e || '-' }, true), true, S.tasks[id].title, emojiOf(S.tasks[id]))}>${em1(em) || html`<${Ic} n="smile" s=${18} />`}</button>`;
-  return html`<div class=${'row open' + (t.done ? ' done' : '')} data-id=${id} data-k="r"><div class="ed">
+  return html`<div class=${'row open' + (t.done ? ' done' : '')} data-id=${id} data-k="r" role="group" tabindex="-1" aria-label=${t.title || 'Tarea'}><div class="ed">
     <div class="ed-top"><${Chk} on=${t.done} label="Completar" onTap=${() => { UI.open = null; toggleDone(id); }} />
       ${em ? emo : ''}
       <textarea class="ed-ti" rows="1" id=${'ti-' + id} aria-label="Título" placeholder="Nueva tarea" enterkeyhint="done" ref=${once(t.title)} onInput=${e => { fit(e.target); up({ title: e.target.value.replace(/\n/g, ' ') }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); closeTask(); } }}></textarea></div>
     <div class="ed-nr"><textarea class="ed-no" rows="1" id=${'no-' + id} aria-label="Notas" placeholder="Notas" ref=${once(t.notes)} onInput=${e => { fit(e.target); up({ notes: e.target.value }); }}></textarea>${em ? '' : emo}</div>
     ${check.length ? html`<div class="ed-ck">${check.map((c, i) => html`<div key=${c.id} class=${'ck' + (c.d ? ' on' : '')}><${Chk} cls="round sm" on=${c.d} label=${c.t} onTap=${() => { tick(); up({ check: check.map(x => x === c ? { ...x, d: !x.d } : x) }, true); }} />
-      <input aria-label="Paso" value=${c.t} placeholder="Paso" enterkeyhint="next" ref=${el => { if (el && nowCheck.current === c.id) { nowCheck.current = null; later.add(() => el.focus({ preventScroll: true })); } }} onInput=${e => { c.t = e.target.value; up({ check: check.map(x => x.id === c.id ? { ...x, t: e.target.value } : x) }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); e.target.value ? addCheck(i) : e.target.blur(); } if (e.key === 'Backspace' && !e.target.value) { e.preventDefault(); const pr = check[i - 1]; nowCheck.current = pr && pr.id; up({ check: check.filter(x => x.id !== c.id) }, true); } }} /></div>`)}
+      <textarea rows="1" aria-label="Paso" placeholder="Paso" enterkeyhint="next" ref=${el => { step(el, c.t); if (el && nowCheck.current === c.id) { nowCheck.current = null; later.add(() => el.focus({ preventScroll: true })); } }} onInput=${e => { fit(e.target); c.t = e.target.value.replace(/\n/g, ' '); up({ check: check.map(x => x.id === c.id ? { ...x, t: c.t } : x) }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); e.target.value ? addCheck(i) : e.target.blur(); } if (e.key === 'Backspace' && !e.target.value) { e.preventDefault(); const pr = check[i - 1]; nowCheck.current = pr && pr.id; up({ check: check.filter(x => x.id !== c.id) }, true); } }}></textarea></div>`)}
       <button class="ck-add" onClick=${() => addCheck()}><${Ic} n="plus" s=${15} w=${2} />Añadir paso</button></div>` : ''}
     <${Chips} list=${chipsOf(t)} onTap=${k => acts[k]()} />
     <div class="ed-bar t-bar"><button aria-label="Programar" onClick=${acts.when}><${Ic} n="calendar-days" s=${16} w=${2} /></button><button aria-label="Fecha límite" onClick=${acts.due}><${Ic} n="flag" s=${16} w=${2} /></button><button aria-label="Lista de pasos" onClick=${() => addCheck()}><${Ic} n="list-checks" s=${16} w=${2} /></button><button aria-label="Etiquetas" onClick=${acts.tags}><${Ic} n="tag" s=${16} w=${2} /></button><button aria-label="Mover" onClick=${acts.move}><${Ic} n="folder" s=${16} w=${2} /></button><s></s><button aria-label="Más" onClick=${e => openRowMenu(id, e.currentTarget)}><${Ic} n="ellipsis" s=${16} w=${2} /></button><button class="ok" onClick=${() => closeTask()}>Listo</button></div>
   </div></div>`;
 }
-const Chips = ({ list, onTap, onKill }) => list.length ? html`<div class="chips">${list.map((c, i) => html`<button key=${c.k + c.label} class=${'chip' + (c.late ? ' late' : '') + (c.auto ? ' auto' : '')} onClick=${() => onTap(c.k, c)}>${c.emo ? html`<span class="emo">${em1(c.emo)}</span>` : html`<${Ic} n=${c.icon} s=${14} w=${2} />`}${c.label}${c.auto ? html`<${Ic} n="x" s=${12} w=${2.4} />` : ''}</button>`)}</div>` : '';
+const Chips = ({ list, onTap, onKill }) => list.length ? html`<div class="chips">${list.map((c, i) => html`<button key=${c.k + c.label} class=${'chip' + (c.late ? ' late' : '') + (c.auto ? ' auto' : '')} aria-label=${c.auto ? 'Quitar ' + c.label : null} onClick=${() => onTap(c.k, c)}>${c.emo ? html`<span class="emo">${em1(c.emo)}</span>` : html`<${Ic} n=${c.icon} s=${14} w=${2} />`}<span class="cl">${c.label}</span>${c.auto ? html`<${Ic} n="x" s=${12} w=${2.4} />` : ''}</button>`)}</div>` : '';
 
 /* ───────── Grupos y listas ───────── */
 const fold = k => { UI.folded[k] = !UI.folded[k]; try { localStorage.setItem('trazo:folded', JSON.stringify(UI.folded)); } catch (e) { } commit(); };
@@ -153,25 +168,33 @@ const Empty = ({ big, small, act, onAct, full }) => html`<div class="empty" data
 
 /* ───────── Hoy ───────── */
 function setDay(d) {
-  if (UI.open) closeTask(false); const T = today(); if (d === UI.day) { return; }
+  if (UI.open) closeTask(false); const T = today(); homeWeek(d); if (d === UI.day) { return; }
   const seg = d < T ? 'done' : UI.day < T ? 'todo' : UI.seg; go({ dir: d > UI.day ? 1 : -1, day: d, seg });
 }
+// si la tira se ha ido a otra semana, vuelve a la del día elegido
+function homeWeek(d = UI.day) { const el = $('.strip'), b = el && $(`[data-day="${d}"]`, el); if (!b || !el.offsetWidth) return; const x = Math.floor((b.offsetLeft + 2) / el.offsetWidth) * el.offsetWidth; if (Math.abs(el.scrollLeft - x) > 2) el.scrollTo({ left: x, behavior: RM.matches ? 'instant' : 'smooth' }); }
 function WeekStrip() {
+  const mark = () => { const el = ref.current; if (!el || !el.offsetWidth) return; const v = Math.round(el.scrollLeft / el.offsetWidth); if (el._v === v) return; el._v = v; $$('.day', el).forEach((n, j) => { n.inert = Math.abs(Math.floor(j / 7) - v) > 1; }); };
   const ref = useRef(), T = today(), w0 = useMemo(() => addDays(weekStart(T), -28), [T, S.settings.weekStart]), N = 31;
   const days = useMemo(() => Array.from({ length: N * 7 }, (_, i) => addDays(w0, i)), [w0]);
   const i = diffDays(UI.day, w0), wk = Math.floor(i / 7), first = useRef(true);
   const cnt = {}; openTasks().forEach(t => { const d = t.when || t.due; if (d) cnt[d < T ? T : d] = 1; });
-  useLayoutEffect(() => { const el = ref.current, x = wk * el.offsetWidth; if (!el.offsetWidth || Math.abs(el.scrollLeft - x) < 2) { first.current = !el.offsetWidth; return; } el.scrollTo({ left: x, behavior: first.current || RM.matches ? 'instant' : 'smooth' }); first.current = false; }, [wk, w0]);
+  const wk0 = useRef(wk);
+  // al cambiar de semana la burbuja ya está en su día y sólo se mueve la tira
+  useLayoutEffect(() => { if (wk0.current === wk) return; wk0.current = wk; const n = $('.day-th', ref.current); n.style.transition = 'none'; requestAnimationFrame(() => requestAnimationFrame(() => { n.style.transition = ''; })); }, [wk]);
+  useLayoutEffect(() => { const el = ref.current, x = wk * el.offsetWidth; if (!el.offsetWidth || Math.abs(el.scrollLeft - x) < 2) { first.current = !el.offsetWidth; return mark(); } el.scrollTo({ left: x, behavior: first.current || RM.matches ? 'instant' : 'smooth' }); first.current = false; mark(); }, [wk, w0]);
   useEffect(() => { let W = ref.current.offsetWidth; const ro = new ResizeObserver(() => { const el = ref.current; if (el && el.offsetWidth !== W) { W = el.offsetWidth; el.scrollTo({ left: Math.floor(diffDays(UI.day, w0) / 7) * W, behavior: 'instant' }); } }); ro.observe(ref.current); return () => ro.disconnect(); }, [w0]);
   // sólo se repinta si cambia el día elegido o en qué días hay tareas
-  const btns = useMemo(() => days.map(d => { const x = D(d); return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}><small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; }), [w0, T, UI.day, Object.keys(cnt).sort().join()]);
-  return html`<div class="card week"><div class="strip hs" ref=${ref}><div class="strip-in" style=${`width:${N * 100}%`}><i class="day-th" style=${`width:${100 / N / 7}%;transform:translateX(${i * 100}%)`}></i>
+  const mon = +T.slice(5, 7), btns = useMemo(() => days.map((d, j) => { const x = D(d), m1 = x.getDate() === 1 || j % 7 === 0 && x.getMonth() + 1 !== mon && x.getDate() < 26; return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}>${m1 ? html`<em>${MO[x.getMonth()].slice(0, 3)}</em>` : ''}<small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; }), [w0, T, UI.day, Object.keys(cnt).sort().join()]);
+  return html`<div class="card week"><div class="strip hs" ref=${ref} onScroll=${mark}><div class="strip-in" style=${`width:${N * 100}%`}><i class="day-th" style=${`width:${100 / N / 7}%;transform:translateX(${i * 100}%)`}></i>
     ${btns}
   </div></div></div>`;
 }
 const dark = () => S.settings.mode === 'dark' || (S.settings.mode === 'auto' && (document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)));
 function applyMode() { const m = S.settings.mode; if (m === 'auto') delete document.documentElement.dataset.mode; else document.documentElement.dataset.mode = m; }
-function flipMode(e) { const b = e.currentTarget; const f = () => setPref({ mode: dark() ? 'light' : 'dark' }); anim($('.ic', b), { transform: ['rotate(-90deg) scale(.4)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 1000 }); if (document.startViewTransition && !RM.matches) document.startViewTransition(f); else f(); }
+function flipMode(e) { const b = e.currentTarget;  anim($('.ic', b), { transform: ['rotate(-90deg) scale(.4)', 'none'] }, { easing: BOUNCE, duration: BOUNCE_T * 1000 }); setMode(dark() ? 'light' : 'dark'); }
+// toda la pantalla cambia de tono a la vez
+function setMode(mode) { const R = document.documentElement, f = () => setPref({ mode }); if (!document.startViewTransition || RM.matches) return f(); R.classList.add('theming'); const v = document.startViewTransition(f), end = () => R.classList.remove('theming'); v.finished.then(end, end); }
 
 function Hoy() {
   const T = today(), d = UI.day, list = Q.day(d), gh = Q.ghosts(d), dn = Q.doneOn(d).filter(t => !UI.linger.has(t.id)), loose = Q.loose(), x = D(d), isT = d === T;
@@ -203,14 +226,16 @@ function Hoy() {
 function Page({ id, hidden, push, pull, title, right, left, children }) {
   const ref = useRef();
   useLayoutEffect(() => { if (push) pushIn(ref.current); if (pull) pullSearch($('.scroll', ref.current)); }, []);
-  return html`<section class=${'page' + (push ? ' push' : '')} data-page=${id} hidden=${hidden} ref=${ref} inert=${push && ref.current && ref.current._out ? true : null}>
+  return html`<section class=${'page' + (push ? ' push' : '')} data-page=${id} hidden=${hidden} ref=${ref} tabindex="-1" aria-label=${title || (id === 'hoy' ? 'Hoy' : 'Proyectos')} inert=${push && ref.current && ref.current._out || (push ? (topOf() || {}).key !== id : !!topOf()) ? true : null}>
     ${pull ? html`<div class="pull" aria-hidden="true"><${Ic} n="search" s=${20} w=${2} /></div>` : ''}
     <div class="scroll" onScroll=${e => { const s = e.currentTarget; s.parentNode.classList.toggle('scrolled', s.scrollTop > 46); }} onClick=${e => { if (UI.open && !e.composedPath().some(n => n.classList && n.classList.contains('open'))) closeTask(); }}>
       ${title != null || push ? html`<div class="bar"><button class="rnd" aria-label="Volver" onClick=${left || back}><${Ic} n="arrow-left" s=${22} w=${1.9} /></button><span class="bar-t">${title}</span>${right || html`<span class="rnd ghosty"></span>`}</div>` : ''}
       <div class="wrap">${children}</div></div></section>`;
 }
-function back() { const pg = $$('.page.push').pop(); if (UI.open) closeTask(); if (pg) popOut(pg); }
-function push(type, id) { if (UI.open) closeTask(false); const top = UI.stack[UI.stack.length - 1]; if (top && top.type === type && top.id === id) return; UI.stack.push({ type, id, key: type + (id || '') + uid() }); commit({ anim: false }); }
+// una página que está saliendo ya no cuenta
+const liveStack = () => UI.stack.filter(s => { const p = $(`[data-page="${s.key}"]`); return !p || !p._out; }), topOf = () => liveStack().pop();
+function back() { const pg = $$('.page.push').filter(p => !p._out).pop(); if (UI.open) closeTask(); if (pg) popOut(pg); }
+function push(type, id) { if (UI.open) closeTask(false); const top = topOf(); if (top && top.type === type && top.id === id) return; const s = { type, id, key: type + (id || '') + uid(), from: document.activeElement }; UI.stack.push(s); commit({ anim: false }); const pg = $(`[data-page="${s.key}"]`); pg && pg.focus({ preventScroll: true }); }
 
 /* ───────── Proyectos ───────── */
 function Ring({ n, done, size = 46, label }) {
@@ -227,23 +252,23 @@ const Pill = ({ p }) => { const [c, l] = status(p); return html`<span class=${'p
 function PCard({ p }) {
   const g = progress(p.id);
   return html`<article class="pc" key=${p.id}><div class="pc-in"><button class="pc-top" onClick=${() => push('project', p.id)}><${Ring} n=${g.total} done=${g.done} label=${`${g.left} pendientes de ${g.total}`} /><span class="pc-h"><b>${p.title || 'Sin título'}</b><span><${Pill} p=${p} />${p.due ? html`<small>${cap(para(p.due, false))}</small>` : ''}</span></span><span class="bub" style=${`background:${TINT[p.color] || TINT[0]}`}>${em1(icoOf(p))}</span></button></div>
-    <button class="pc-ft" onClick=${() => push('project', p.id)}><span>${!g.total ? 'Sin tareas todavía' : !g.left ? 'Todo hecho' : `${g.done} de ${g.total} hechas`}</span><b>Abrir<${Ic} n="arrow-right" s=${17} w=${2} /></b></button></article>`;
+    <button class="pc-ft" onClick=${() => push('project', p.id)}><span>${!g.total ? 'Sin tareas todavía' : !g.left ? 'Todo hecho' : `${g.done} de ${g.total} ${g.total === 1 ? 'hecha' : 'hechas'}`}</span><b>Abrir<${Ic} n="arrow-right" s=${17} w=${2} /></b></button></article>`;
 }
 const PRow = ({ p, sub }) => { const g = progress(p.id); return html`<button class=${'li' + (sub ? ' sub' : '')} key=${p.id} onClick=${() => push('project', p.id)}><${Ring} n=${g.total} done=${g.done} size=${28} label=${`${g.left} pendientes`} /><span class="grow"><span class="emo">${em1(icoOf(p))}</span>${p.title || 'Sin título'}</span>${p.due ? html`<small class=${p.due < today() ? 'late' : ''}>${relDay(p.due)}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; };
 const LISTS = [['inbox', 'Entrada', 'l-inbox'], ['upcoming', 'Programadas', 'l-plan'], ['anytime', 'Cualquier momento', 'l-any'], ['someday', 'Algún día', 'l-some'], ['log', 'Registro', 'l-log']];
 const Projs = ({ L }) => S.settings.cards ? L.map(p => html`<${PCard} key=${p.id} p=${p} />`) : html`<div class="card lst">${L.map(p => html`<${PRow} key=${p.id} p=${p} />`)}</div>`;
-const ACard = ({ a, n }) => html`<button class="card ac" key=${a.id} onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><b>${a.title}</b><small>${n ? plural(n, 'proyecto', 'proyectos') : 'Sin proyectos'}</small></button>`;
+const ACard = ({ a, n, t }) => html`<button class="card ac" key=${a.id} onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><b>${a.title}</b><small>${n ? plural(n, 'proyecto', 'proyectos') : t ? plural(t, 'tarea', 'tareas') : 'Vacía'}</small></button>`;
 function ARow({ a, L }) {
   const f = UI.folded['a-' + a.id], n = Q.area(a.id).length;
-  return html`<div class="li ar"><button class="ar-n" onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><span class="grow">${a.title}</span>${n ? html`<small>${n}</small>` : ''}${L.length ? '' : html`<${Ic} n="chevron-right" s=${18} />`}</button>${L.length ? html`<button class=${'ar-t' + (f ? '' : ' on')} aria-expanded=${!f} aria-label=${'Proyectos de ' + a.title} onClick=${() => fold('a-' + a.id)}><${Ic} n="chevron-right" s=${18} /></button>` : ''}</div>${f ? '' : L.map(p => html`<${PRow} key=${p.id} p=${p} sub />`)}`;
+  return html`<div class="li ar"><button class="ar-n" onClick=${() => push('area', a.id)}><span class="emo">${em1(icoOf(a, true))}</span><span class="grow">${a.title}</span>${n ? html`<small>${n}</small>` : ''}${L.length ? '' : html`<${Ic} n="chevron-right" s=${18} />`}</button>${L.length ? html`<button class=${'ar-t' + (f ? '' : ' on')} aria-expanded=${!f} aria-label=${'Proyectos de ' + a.title} onClick=${() => fold('a-' + a.id)}><${Ic} n="chevron-right" s=${18} /></button>` : ''}</div>${L.length ? html`<div class=${'subs' + (f ? '' : ' on')} inert=${f ? true : null}><div>${L.map(p => html`<${PRow} key=${p.id} p=${p} sub />`)}</div></div>` : ''}`;
 }
 function Proyectos() {
   const ps = openProjects(), as = areas(), free = ps.filter(p => !p.area || !S.areas[p.area]), cards = S.settings.cards, of = a => ps.filter(p => p.area === a.id), q = findQ('proyectos');
   return html`<${Page} id="proyectos" hidden=${UI.tab !== 'proyectos'} pull>
-    <header class="hi"><div><h1>Proyectos</h1></div><div class="hi-r"><button class="sq" aria-label=${cards ? 'Ver como lista' : 'Ver como tarjetas'} onClick=${() => setPref({ cards: !cards })}><${Ic} n=${cards ? 'list' : 'layout-grid'} s=${17} w=${2.1} /></button></div><${Find} tab="proyectos" s=${17} /></header>
+    <header class="hi"><div><h1>Proyectos</h1></div><div class="hi-r"><button class="sq" aria-label=${cards ? 'Ver como lista' : 'Ver como tarjetas'} onClick=${() => { setPref({ cards: !cards }); $$('[data-page=proyectos] .wrap > :not(.hi, .fix)').forEach(n => anim(n, { opacity: [0, 1] }, { duration: 200, easing: 'ease-out' })); }}><${Ic} n=${cards ? 'list' : 'layout-grid'} s=${17} w=${2.1} /></button></div><${Find} tab="proyectos" s=${17} /></header>
     ${q ? html`<${Results} q=${q} go=${push} />` : html`<div class="card lst fix">${LISTS.map(([k, l, i]) => { const n = k === 'log' ? 0 : Q[k]().filter(t => !t.done).length; return html`<button class="li" key=${k} onClick=${() => push(k)}><${Ic} n=${i} s=${21} w=${1.8} c=${'c-' + k} /><span class="grow">${l}</span>${n ? html`<small>${n}</small>` : ''}<${Ic} n="chevron-right" s=${18} /></button>`; })}</div>
     ${free.length ? html`<${Projs} L=${free} />` : ''}
-    ${!as.length ? '' : cards ? html`<div class="acs">${as.map(a => html`<${ACard} key=${a.id} a=${a} n=${of(a).length} />`)}</div>` : html`<div class="card lst">${as.map(a => html`<${ARow} key=${a.id} a=${a} L=${of(a)} />`)}</div>`}`}
+    ${!as.length ? '' : cards ? html`<div class="acs">${as.map(a => html`<${ACard} key=${a.id} a=${a} n=${of(a).length} t=${Q.area(a.id).length} />`)}</div>` : html`<div class="card lst">${as.map(a => html`<${ARow} key=${a.id} a=${a} L=${of(a)} />`)}</div>`}`}
   <//>`;
 }
 
@@ -257,13 +282,13 @@ function Project({ id, k }) {
     <header class="ph"><${Ring} n=${g.total} done=${g.done} size=${46} label=${`${g.left} pendientes de ${g.total}`} /><div><textarea class="ph-t" rows="1" id=${'pt-' + id} aria-label="Nombre del proyecto" ref=${once(p.title)} onInput=${e => { fit(e.target); up({ title: e.target.value.replace(/\n/g, ' ') }); }} onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } }} onBlur=${() => commit({ anim: false })}></textarea><div class="ph-m"><${Pill} p=${p} />${p.due ? html`<button onClick=${() => pickDue(p.due, d => { up({ due: d }); commit(); })}>${cap(para(p.due, false))}</button>` : ''}${S.areas[p.area] ? html`<button onClick=${() => push('area', p.area)}>${S.areas[p.area].title}</button>` : ''}</div></div><button class="bub lg" aria-label="Cambiar icono" style=${`background:${TINT[p.color] || TINT[0]}`} onClick=${() => editProject(p)}>${em1(icoOf(p))}</button></header>
     <textarea class="ph-n" rows="1" id=${'pn-' + id} aria-label="Notas del proyecto" placeholder="Notas" ref=${once(p.notes)} onInput=${e => { fit(e.target); up({ notes: e.target.value }); }}></textarea>
     <div class="card main np"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${id} data-drop="project">
-      ${top.length || !hs.length && !op.length ? html`<div class="grp" data-k="g" key="top">${top.length ? Rows(top, ctx, '') : html`<${Empty} full=${g.total > 0} big=${g.total ? 'Todo hecho' : 'Un proyecto por empezar'} small=${g.total ? 'Puedes completarlo desde el menú.' : 'Pulsa + para añadir la primera tarea.'} />`}</div>` : ''}
+      ${top.length || !hs.length && !op.length ? html`<div class="grp" data-k="g" key="top">${top.length ? Rows(top, ctx, '') : html`<${Empty} full=${g.total > 0} big=${g.total ? 'Todo hecho' : 'Un proyecto por empezar'} small=${g.total ? '' : 'Pulsa + para añadir la primera tarea.'} act=${g.total && !p.done ? 'Completar proyecto' : ''} onAct=${() => { tx('Proyecto terminado', put => put('projects', p.id, { done: Date.now() })); back(); }} />`}</div>` : ''}
       ${hs.map(x => html`<${Group} key=${x.id} k=${'h-' + x.id} title=${head(x)} group=${x.id} rows=${Rows(op.filter(t => t.heading === x.id), ctx, x.id)} extra=${html`<button class="g-m" aria-label=${'Opciones de ' + x.title} onClick=${e => headingMenu(p, x, e.currentTarget)}><${Ic} n="ellipsis" s=${18} w=${2} /></button>`} />`)}
     </div></div>
-    ${dn.length ? html`<div class=${'main np dn' + (top.length || !hs.length ? ' fl' : '')}><div class="list" data-view=${id + 'dn'}><${Group} k=${'dn-' + id} title=${plural(dn.length, 'completada', 'completadas')} rows=${Rows(dn, {})} /></div></div>` : ''}
+    ${dn.length ? html`<div class=${'main np dn' + (!hs.length ? ' fl' : '')}><div class="list" data-view=${id + 'dn'}><${Group} k=${'dn-' + id} title=${plural(dn.length, 'completada', 'completadas')} rows=${Rows(dn, {})} /></div></div>` : ''}
   <//>`;
 }
-function addHeading(id) { const n = { id: uid(), title: '' }; S.projects[id] = { ...S.projects[id], headings: [...(S.projects[id].headings || []), n] }; UI.edit = n.id; commit(); }
+function addHeading(id) { const n = { id: uid(), title: '' }; S.projects[id] = { ...S.projects[id], headings: [...(S.projects[id].headings || []), n] }; UI.edit = n.id; commit(); const i = $('#h-' + n.id), sc = i && i.closest('.scroll'); if (sc) { const y = i.getBoundingClientRect().top - sc.getBoundingClientRect().top; if (y > sc.clientHeight * .4) glide(sc, y - sc.clientHeight * .3); } }
 
 function Area({ id, k }) {
   const a = S.areas[id]; if (!a) return html`<${Page} id=${k} push title=""><${Empty} big="Esta área ya no existe" /><//>`;
@@ -285,7 +310,7 @@ function ListPage({ type, k }) {
   if (!L.length && !some.length && !ghosts.length) body = html`<div class="card main np">${wrap(html`<${Empty} full=${type === 'inbox'} big=${EMPTY[type][0]} small=${EMPTY[type][1]} />`)}</div>`;
   else if (type === 'upcoming') {
     const by = {}; L.forEach(t => (by[t.when || t.due] = by[t.when || t.due] || [[], []])[0].push(t)); ghosts.forEach(([d, t]) => (by[d] = by[d] || [[], []])[1].push(t));
-    body = html`<div class="card main np">${wrap(Object.keys(by).sort().map(d => { const x = D(d), n = diffDays(d, today()); return html`<div class="grp dg" data-k="g" key=${d}><button class="d-head" onClick=${() => { UI.stack = []; UI.tab = 'hoy'; setDay(d); commit({ anim: false }); }}><b>${x.getDate()}</b><span>${n === 1 ? 'Mañana' : cap(WD[x.getDay()])}</span><small>${n > 6 || x.getMonth() !== new Date().getMonth() ? cap(MO[x.getMonth()]) : ''}</small></button>${Rows(by[d][0], { where: true })}${by[d][1].map(t => html`<${Row} key=${'g' + t.id} t=${t} ctx=${{ where: true, ghost: true }} />`)}</div>`; }))}</div>`;
+    body = html`<div class="card main np">${wrap(Object.keys(by).sort().map(d => { const x = D(d), n = diffDays(d, today()); return html`<div class="grp dg" data-k="g" key=${d}><button class="d-head" data-group=${d} onClick=${() => { UI.stack = []; UI.tab = 'hoy'; setDay(d); commit({ anim: false }); }}><b>${x.getDate()}</b><span>${n === 1 ? 'Mañana' : cap(WD[x.getDay()])}</span><small>${n > 6 || x.getMonth() !== new Date().getMonth() ? cap(MO[x.getMonth()]) : ''}</small></button>${Rows(by[d][0], { where: true, on: d })}${by[d][1].map(t => html`<${Row} key=${'g' + t.id} t=${t} ctx=${{ where: true, ghost: true }} />`)}</div>`; }), type, 'plan')}</div>`;
   } else if (type === 'log' || type === 'trash') {
     const f = type === 'log' ? 'done' : 'trash', by = {}; L.slice(0, 250).forEach(t => { const d = iso(new Date(t[f])); (by[d] = by[d] || []).push(t); });
     const item = t => t.isProject ? html`<button class="li in" key=${t.id} onClick=${() => type === 'trash' ? trashMenu(t, 'projects') : push('project', t.id)}><span class="bub sm" style=${`background:${TINT[t.color]}`}>${em1(icoOf(t))}</span><span class="grow">${t.title}</span><small>Proyecto</small></button>` : html`<${Row} key=${t.id} t=${t} ctx=${type === 'trash' ? { trash: true, where: true } : { where: true, done: true }} />`;
@@ -317,13 +342,13 @@ function Results({ q, tag, go }) {
     ${ts.length ? html`<div class="card main np"><div class=${'list' + (UI.open ? ' has-open' : '')} data-view=${'s' + n + tag}><div class="grp" data-k="g">${Rows(ts, { where: true, date: true })}</div></div></div>` : ls.length + ps.length + as.length ? '' : html`<${Empty} big="Sin resultados" small=${n ? `No hay nada con «${q}».` : ''} />`}`;
 }
 function openSearch() { if (UI.tab !== 'hoy' && !UI.stack.length) return openFind(UI.tab); push('search'); const i = $('#q-search'); i && i.focus({ preventScroll: true }); }
-function Search({ k }) {
-  const [q, setQ] = useState(''), [tag, setTag] = useState(null), tags = Q.tags();
-  const go = (ty, id) => { UI.stack = []; UI.tab = 'proyectos'; push(ty, id); };
+function Search({ k, id }) {
+  const [q, setQ] = useState(''), [tag, setTag] = useState(id || null), tags = Q.tags();
+  
   return html`<${Page} id=${k} push title="Buscar">
-    <label class="find"><${Ic} n="search" s=${19} w=${2} /><input id="q-search" type="search" placeholder="Tareas, proyectos, notas…" autocomplete="off" enterkeyhint="search" onInput=${e => setQ(e.target.value)} onKeyDown=${e => e.key === 'Enter' && e.target.blur()} /></label>
+    <label class="find"><${Ic} n="search" s=${19} w=${2} /><input id="q-search" aria-label="Buscar" type="search" placeholder="Tareas, proyectos, notas…" autocomplete="off" enterkeyhint="search" onInput=${e => setQ(e.target.value)} onKeyDown=${e => e.key === 'Enter' && e.target.blur()} /></label>
     ${tags.length ? html`<div class="chips hs row1">${tags.map(([t, c]) => html`<button key=${t} class=${'chip' + (tag === t ? ' on' : '')} onClick=${() => setTag(tag === t ? null : t)}><${Ic} n="tag" s=${13} w=${2} />${t}${c ? html`<em>${c}</em>` : ''}</button>`)}</div>` : ''}
-    ${q.trim() || tag ? html`<${Results} q=${q} tag=${tag} go=${go} />` : html`<${Empty} big="¿Qué buscas?" small="También puedes tirar hacia abajo en Hoy para llegar aquí." />`}<//>`;
+    ${q.trim() || tag ? html`<${Results} q=${q} tag=${tag} go=${push} />` : html`<${Empty} big="¿Qué buscas?" small="También puedes tirar hacia abajo en Hoy para llegar aquí." />`}<//>`;
 }
 
 /* ───────── Ajustes ───────── */
@@ -332,7 +357,7 @@ const Li = ({ icon, label, val, onTap, right, danger }) => html`<${right ? 'div'
 function weekStats(off = 0) { const w = addDays(weekStart(today()), off * 7); return Array.from({ length: 7 }, (_, i) => { const d = addDays(w, i); return { d, n: Q.doneOn(d).length }; }); }
 const Avatar = ({ s = 57 }) => html`<span class="ava" style=${`width:${s}px;height:${s}px;font-size:${s * .56}px;background:${S.settings.avatarBg}`}>${S.settings.avatar}</span>`;
 function Ajustes() {
-  const s = S.settings, n = weekStats().reduce((a, b) => a + b.n, 0), T = today(), k = diffDays(T, weekStart(T)) + 1, m = weekStats(-1).slice(0, k).reduce((a, b) => a + b.n, 0), pick = (t, opts, key) => actions(t, opts.map(([v, l, i]) => ({ label: l, icon: i, on: s[key] === v, fn: () => setPref({ [key]: v }) })));
+  const s = S.settings, n = weekStats().reduce((a, b) => a + b.n, 0), T = today(), k = diffDays(T, weekStart(T)) + 1, m = weekStats(-1).slice(0, k).reduce((a, b) => a + b.n, 0), pick = (t, opts, key) => actions(t, opts.map(([v, l, i]) => ({ label: l, icon: i, on: s[key] === v, fn: () => key === 'mode' ? setTimeout(() => setMode(v), 240) : setPref({ [key]: v }) })));
   const mode = { auto: 'Automática', light: 'Clara', dark: 'Oscura' }, tr = Q.trash().length;
   return html`<${Page} id="ajustes" hidden=${UI.tab !== 'ajustes'} title="Ajustes" left=${() => go({ tab: 'hoy' })} right=${html`<span class="rnd ghosty"></span><${Find} tab="ajustes" s=${23} />`}>
     ${findQ('ajustes') ? html`<${Results} q=${findQ('ajustes')} go=${push} />` : html`<div class="set"><button class="card me-c" onClick=${editProfile}><${Avatar} /><span class="grow"><b>${s.name || 'Tu nombre'}</b><small>${s.name ? 'Nombre y avatar' : 'Toca para presentarte'}</small></span><${Ic} n="chevron-right" s=${20} w=${1.7} /></button>
@@ -360,7 +385,7 @@ const Gestures = ({ k }) => html`<${Page} id=${k} push title="Gestos"><header cl
   <header class="lh sm"><h2>Escribe como hablas</h2></header><div class="card lst gst">${[['mañana a las 10', 'Fecha y hora'], ['cada lunes por la tarde', 'Repetición y momento del día'], ['antes del 24 dic', 'Fecha límite'], ['#casa', 'Etiqueta'], ['@nombre', 'Proyecto o área']].map(([a, b]) => html`<div class="li"><span class="grow">«${a}»</span><small>${b}</small></div>`)}</div><//>`;
 function Tags({ k }) {
   const L = Q.tags(), ren = (a, b) => tx(b ? 'Etiqueta renombrada' : 'Etiqueta eliminada', put => { all('tasks').filter(t => (t.tags || []).includes(a)).forEach(t => put('tasks', t.id, { tags: [...new Set(t.tags.map(x => x === a ? b : x).filter(Boolean))] })); S.settings.tags = [...new Set((S.settings.tags || []).map(x => x === a ? b : x).filter(Boolean))]; touch('meta/settings'); });
-  return html`<${Page} id=${k} push title="Etiquetas"><header class="lh"><h1>Etiquetas</h1></header>${L.length ? html`<div class="card lst">${L.map(([t, n]) => html`<button class="li" key=${t} onClick=${e => menu(e.currentTarget, [{ icon: 'pencil', label: 'Renombrar', fn: () => ask('Renombrar etiqueta', t, v => ren(t, v.replace(/^#/, '').replace(/\s+/g, '-'))) }, { icon: 'trash-2', label: 'Eliminar', danger: 1, fn: () => ren(t, '') }])}><${Ic} n="tag" s=${20} w=${1.6} /><span class="grow">${t}</span><small>${n || ''}</small><${Ic} n="ellipsis" s=${18} /></button>`)}</div>` : ''}<button class="dash" onClick=${() => ask('Nueva etiqueta', '', v => setPref({ tags: [...new Set([...(S.settings.tags || []), v.replace(/^#/, '').replace(/\s+/g, '-')])] }))}><${Ic} n="plus" s=${17} w=${2} />Nueva etiqueta</button><//>`;
+  return html`<${Page} id=${k} push title="Etiquetas"><header class="lh"><h1>Etiquetas</h1></header>${L.length ? html`<div class="card lst">${L.map(([t, n]) => html`<button class="li" key=${t} onClick=${e => menu(e.currentTarget, [{ icon: 'list', label: 'Ver tareas', fn: () => push('search', t) }, { icon: 'pencil', label: 'Renombrar', fn: () => ask('Renombrar etiqueta', t, v => ren(t, v.replace(/^#/, '').replace(/\s+/g, '-'))) }, { icon: 'trash-2', label: 'Eliminar', danger: 1, fn: () => ren(t, '') }])}><${Ic} n="tag" s=${20} w=${1.6} /><span class="grow">${t}</span><small>${n || ''}</small><${Ic} n="ellipsis" s=${18} /></button>`)}</div>` : ''}<button class="dash" onClick=${() => ask('Nueva etiqueta', '', v => setPref({ tags: [...new Set([...(S.settings.tags || []), v.replace(/^#/, '').replace(/\s+/g, '-')])] }))}><${Ic} n="plus" s=${17} w=${2} />Nueva etiqueta</button><//>`;
 }
 function Backup({ k }) {
   const f = useRef(), data = () => JSON.stringify({ app: 'trazo', v: 1, at: new Date().toISOString(), tasks: S.tasks, projects: S.projects, areas: S.areas, settings: S.settings }, null, 1);

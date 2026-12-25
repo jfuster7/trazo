@@ -54,4 +54,5 @@ python3 tests/sync.py    # sincronización, con una imitación de Notion
 python3 tests/avisos.py  # avisos, de activarlos a tocarlos
 python3 tests/gest.py    # gestos táctiles
 python3 tests/flows.py   # proyectos, áreas, selección, papelera
+python3 tests/loop.py    # deshacer, horas escritas, volver y abrir, saltos y giro
 ```
