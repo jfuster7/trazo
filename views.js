@@ -4,7 +4,19 @@ const { h, html, render, useState, useEffect, useLayoutEffect, useRef, useMemo }
 const UI = { tab: 'hoy', stack: [], day: today(), dir: 0, seg: 'todo', open: null, sheets: [], card: null, menu: null, toast: null, sel: null, edit: null, linger: new Map(), folded: {} };
 const root = document.getElementById('app');
 let booted = false;
-function commit({ anim: a = true } = {}) { const s = a && booted ? capture() : null, keep = s && holdPage(); render(html`<${App} />`, root); fitAll(); keep && keep(); if (s) animate(s); const r = UI.open && $('.page:not([hidden]) .row.open'); if (UI.open && !r && booted) { UI.open = UI.hold = null; return commit({ anim: a }); } if (r && r._eh && !G.busy && $('.ed', r).offsetHeight > r._eh + 2) seeOpen(r); }
+// lo que dice que una zona está vacía se centra en ella: entre lo último que hay encima y la barra de abajo
+const offY = n => { let y = 0; for (; n; n = n.offsetParent) y += n.offsetTop; return y; }; // posición sin contar animaciones
+function center() {
+  $$('.page:not([hidden])').forEach(pg => {
+    const wr = $('.wrap', pg), sc = $('.scroll', pg); if (!wr) return;
+    const e = $$('.empty', wr).find(n => { const x = n.closest('[inert]'); return !x || !wr.contains(x); }), alone = e && (() => { for (let n = e; n !== wr; n = n.parentElement) for (let s = n.nextElementSibling; s; s = s.nextElementSibling) if (!s.inert && s.offsetHeight) return false; return true; })();
+    if (!alone) { if (wr._pad) wr._pad = wr.style.paddingBottom = ''; return; }
+    const H = sc.clientHeight, nav = $('.nav'), floor = Math.min(nav && nav.offsetHeight ? nav.offsetTop + nav.firstElementChild.offsetTop : H, window.visualViewport && visualViewport.height < innerHeight - 120 ? visualViewport.height - 8 : H);
+    const y = offY(e) - offY(sc); e.style.minHeight = Math.max(0, floor - y) + 'px';
+    wr._pad = 1; wr.style.paddingBottom = '0px'; const rest = offY(wr) + wr.offsetHeight - offY(e) - e.offsetHeight; wr.style.paddingBottom = Math.max(0, H - floor - rest) + 'px';
+  });
+}
+function commit({ anim: a = true } = {}) { const s = a && booted ? capture() : null, keep = s && holdPage(); render(html`<${App} />`, root); fitAll(); center(); keep && keep(); if (s) animate(s); const r = UI.open && $('.page:not([hidden]) .row.open'); if (UI.open && !r && booted) { UI.open = UI.hold = null; return commit({ anim: a }); } if (r && r._eh && !G.busy && $('.ed', r).offsetHeight > r._eh + 2) seeOpen(r); }
 const go = (patch, o) => { Object.assign(UI, patch); commit(o); };
 
 const Ic = ({ n, s = 20, w = 1.75, c = '' }) => html`<svg class=${'ic ' + c} width=${s} height=${s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=${w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: ICONS[n] || '' }}></svg>`;
@@ -380,8 +392,8 @@ function Progress({ k }) {
     ${B.length ? html`<div class="card main np hb"><h2>Dónde se fue la semana</h2>${B.map(b => html`<div><span class="emo">${em1(b.e)}</span><span class="grow">${b.t}<i style=${`width:${b.n / B[0].n * 100}%`}></i></span><b>${b.n}</b></div>`)}</div>` : ''}
     <div class="card lst"><${Li} icon="book-check" label="Registro completo" onTap=${() => push('log')} /></div><//>`;
 }
-const GEST = [['circle-check', 'Desliza a la derecha', 'Completa la tarea.'], ['calendar-days', 'Desliza a la izquierda', 'Abre el calendario para programarla.'], ['trash-2', 'Sigue hasta el final', 'La manda a la papelera. Siempre puedes deshacer.'], ['grip-vertical', 'Mantén pulsada y arrastra', 'Cámbiala de orden o de grupo, o suéltala sobre un día de la semana.'], ['ellipsis', 'Mantén pulsada y suelta', 'Abre el menú: mover, duplicar, seleccionar varias.'], ['circle-plus', 'Arrastra el botón +', 'Suéltalo en la lista y la tarea nace en ese punto. Sobre un día, nace con esa fecha.'], ['search', 'Tira hacia abajo', 'Desde arriba de Hoy o Proyectos, abre la búsqueda.'], ['arrow-left', 'Desliza desde el borde', 'Vuelve a la página anterior.']];
-const Gestures = ({ k }) => html`<${Page} id=${k} push title="Gestos"><header class="lh"><h1>Gestos</h1></header><div class="card lst gst">${GEST.map(([i, a, b]) => html`<div class="li"><${Ic} n=${i} s=${22} w=${1.6} /><span class="grow">${a}<small>${b}</small></span></div>`)}</div>
+const GEST = [['swipe-right', 'Desliza a la derecha', 'Completa la tarea.'], ['swipe-left', 'Desliza a la izquierda', 'Abre el calendario para programarla.'], ['swipe-end', 'Sigue hasta el final', 'Hacia la izquierda, la manda a la papelera. Siempre puedes deshacer.'], ['grip-vertical', 'Mantén pulsada y arrastra', 'Cámbiala de orden o de grupo, o suéltala sobre un día de la semana.'], ['ellipsis', 'Mantén pulsada y suelta', 'Abre el menú: mover, duplicar, seleccionar varias.'], ['circle-plus', 'Arrastra el botón +', 'Suéltalo en la lista y la tarea nace en ese punto. Sobre un día, nace con esa fecha.'], ['swipe-down', 'Tira hacia abajo', 'Desde arriba de Hoy o Proyectos, abre la búsqueda.'], ['swipe-edge', 'Desliza desde el borde izquierdo', 'Vuelve a la página anterior.']];
+const Gestures = ({ k }) => html`<${Page} id=${k} push title="Gestos"><header class="lh"><h1>Gestos</h1></header><div class="card lst gst">${GEST.map(([i, a, b]) => html`<div class="li"><${Ic} n=${i} s=${24} w=${1.6} /><span class="grow">${a}<small>${b}</small></span></div>`)}</div>
   <header class="lh sm"><h2>Escribe como hablas</h2></header><div class="card lst gst">${[['mañana a las 10', 'Fecha y hora'], ['cada lunes por la tarde', 'Repetición y momento del día'], ['antes del 24 dic', 'Fecha límite'], ['#casa', 'Etiqueta'], ['@nombre', 'Proyecto o área']].map(([a, b]) => html`<div class="li"><span class="grow">«${a}»</span><small>${b}</small></div>`)}</div><//>`;
 function Tags({ k }) {
   const L = Q.tags(), ren = (a, b) => tx(b ? 'Etiqueta renombrada' : 'Etiqueta eliminada', put => { all('tasks').filter(t => (t.tags || []).includes(a)).forEach(t => put('tasks', t.id, { tags: [...new Set(t.tags.map(x => x === a ? b : x).filter(Boolean))] })); S.settings.tags = [...new Set((S.settings.tags || []).map(x => x === a ? b : x).filter(Boolean))]; touch('meta/settings'); });

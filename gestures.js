@@ -388,19 +388,30 @@ document.addEventListener('touchmove', e => {
 const edgeEnd = () => { const p = P; P = null; if (!p || !p.on) return; hush(); release(); const W = p.pg.offsetWidth, s = pageSpring(p.pg), v = p.tr.v[0] / W; if (s.x + project(v) > .5) { if (UI.open) closeTask(); popOut(p.pg, v); } else s.to(0, { v, done: () => settle(p.pg) }); };
 document.addEventListener('touchend', edgeEnd); document.addEventListener('touchcancel', edgeEnd);
 
-/* ───────── Tirar hacia abajo para buscar ───────── */
+/* ───────── La app no se amplía ni se sale de sus límites ───────── */
+['gesturestart', 'gesturechange'].forEach(k => document.addEventListener(k, e => e.preventDefault(), { passive: false }));
+addEventListener('wheel', e => e.ctrlKey && e.preventDefault(), { passive: false });
+let T0 = null; document.addEventListener('touchstart', e => { T0 = e.touches[0]; }, { passive: true });
+document.addEventListener('touchmove', e => {
+  if (!e.cancelable) return; if (e.touches.length > 1) return e.preventDefault();
+  const t = e.touches[0]; if (!T0 || Math.abs(t.clientY - T0.clientY) <= Math.abs(t.clientX - T0.clientX)) return;
+  // si no hay nada que desplazar, el dedo no arrastra la página entera
+  for (let n = e.target; n && n !== document.body; n = n.parentElement) if (n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return;
+  e.preventDefault();
+}, { passive: false });
+
+/* ───────── Tirar hacia abajo para buscar: baja la lupa, la página no se mueve ───────── */
 function pullSearch(sc) {
   if (!sc || sc._pull) return; sc._pull = 1; const inn = $('.wrap', sc), tip = $('.pull', sc.parentNode); let g = null;
-  const s = new Spring(0, y => { inn.style.transform = y ? `translate3d(0,${y}px,0)` : ''; tip.style.opacity = clamp((y - 14) / 40, 0, 1); tip.style.transform = `translate3d(-50%,${y * .55}px,0) scale(${.7 + .3 * clamp(y / 68, 0, 1)})`; tip.classList.toggle('on', y > 68); });
+  const s = new Spring(0, y => { tip.style.opacity = clamp((y - 14) / 40, 0, 1); tip.style.transform = `translate3d(-50%,${y * .55}px,0) scale(${.7 + .3 * clamp(y / 68, 0, 1)})`; tip.classList.toggle('on', y > 68); });
   sc.addEventListener('touchstart', e => { g = sc.scrollTop <= 0 && !UI.open && !UI.sel && e.touches.length === 1 && !e.target.closest('textarea,input') ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null; }, { passive: true });
   sc.addEventListener('touchmove', e => {
     if (!g || R && R.mode || F) return; const dy = e.touches[0].clientY - g.y, dx = e.touches[0].clientX - g.x;
     if (!g.on) { if (dy <= 0 || Math.abs(dx) > dy) { if (Math.abs(dx) + Math.abs(dy) > 3) g = null; return; } g.on = 1; if (R) endRow(true); }
     e.preventDefault(); const was = s.x > 68; s.set(dy > 0 ? rubber(dy, 320) : 0); if (!was && s.x > 68) tick();
   }, { passive: false });
-  const end = () => { if (!g || !g.on) { g = null; return; } g = null; const go = s.x > 68, y = s.x; hush(); if (!go || !$('.xf', inn)) { s.to(0, { r: .4 }); if (go) openSearch(); return; }
-    // el buscador se abre aquí mismo: la cabecera va a su sitio de golpe y sólo vuelve deslizándose lo de debajo
-    s.set(0); openSearch(); [...inn.children].slice(1).forEach(n => anim(n, { transform: [`translateY(${y}px)`, 'none'] }, { duration: 420 })); };
+  const end = () => { if (!g || !g.on) { g = null; return; } g = null; const go = s.x > 68; hush(); if (!go || !$('.xf', inn)) { s.to(0, { r: .4 }); if (go) openSearch(); return; }
+    s.set(0); openSearch(); };
   sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', () => { g = null; s.to(0); });
 }
 
