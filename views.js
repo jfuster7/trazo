@@ -71,12 +71,13 @@ const Chk = ({ on, onTap, label, cls = '' }) => html`<button class=${'chk ' + cl
 /* ───────── Fila de tarea ───────── */
 const whereOf = t => (S.projects[t.project] || S.areas[t.area] || {}).title || '';
 function metaOf(t, ctx) {
-  const m = [], T = today();
-  if (!ctx.date && ctx.day && t.when && t.when < T && (!t.done || UI.linger.has(t.id))) m.push(html`<span>Desde ${relDay(t.when) === 'Ayer' ? 'ayer' : 'el ' + relDay(t.when).toLowerCase()}</span>`);
+  const m = [];
   if (t.check && t.check.length) m.push(html`<span class="mi"><${Ic} n="list-checks" s=${13} w=${2} />${t.check.filter(c => c.d).length}/${t.check.length}</span>`);
   (t.tags || []).forEach(g => m.push(html`<span class="hash">#${g}</span>`));
   return m;
 }
+// el día del que viene («Ayer», «24 dic») va a la derecha, con la hora y el límite
+const sinceOf = (t, ctx) => !ctx.date && ctx.day && t.when && t.when < today() && (!t.done || UI.linger.has(t.id)) ? relDay(t.when) : '';
 function Due({ d, done, on }) { const n = diffDays(d, today()); return html`<span class=${'due' + (n < 0 && !done ? ' late' : n === 0 && !done ? ' now' : '')}><${Ic} n="flag" s=${13} w=${2} />${on === d ? 'Límite' : n === 0 ? 'Hoy' : relDay(d)}</span>`; }
 // ancho real de un texto con la letra de la app: decide si algo cabe a la derecha o baja a la segunda línea
 const inkCtx = document.createElement('canvas').getContext('2d'), inkMem = new Map();
@@ -84,21 +85,21 @@ function inkW(s, size, w = 400, ls = 0) { const k = w + '/' + size + s; let x = 
 document.fonts && document.fonts.ready.then(() => { inkMem.clear(); booted && whenIdle(() => commit({ anim: false })); });
 function Row({ t, ctx = {}, g = '' }) {
   if (UI.open === t.id && !ctx.ghost && !ctx.trash) return html`<${Editor} key=${t.id} t=${t} g=${g} />`;
-  const em = emojiOf(t), place = ctx.where ? whereOf(t) : '', meta = metaOf(t, ctx), time = [ctx.date && t.when ? relDay(t.when) : '', ctx.done && t.done ? pad(new Date(t.done).getHours()) + ':' + pad(new Date(t.done).getMinutes()) : t.time || ''].filter(Boolean).join(', '), due = t.due && !ctx.ghost && !(ctx.done && t.done) ? t.due : null;
+  const em = emojiOf(t), place = ctx.where ? whereOf(t) : '', meta = metaOf(t, ctx), time = [ctx.date && t.when ? relDay(t.when) : '', ctx.done && t.done ? pad(new Date(t.done).getHours()) + ':' + pad(new Date(t.done).getMinutes()) : t.time || ''].filter(Boolean).join(', '), due = t.due && !ctx.ghost && !(ctx.done && t.done) ? t.due : null, since = sinceOf(t, ctx), rep = t.repeat && !ctx.ghost;
   // lo de la derecha se queda ahí sólo si el título cabe entero en su línea; si no, baja: primero el proyecto y luego la hora y el límite
-  const room = Math.min(innerWidth, 620) - (innerWidth < 375 ? 24 : 32) - 78 - (em ? 23 : 0) - (ctx.quick ? 34 : 0), T = inkW(t.title || 'Sin título', 16, 400, -.176), side = [t.notes && 13, t.repeat && !ctx.ghost && 13, time && inkW(time, 14), due && inkW(ctx.on === due ? 'Límite' : relDay(due), 14, 520) + 17].filter(Boolean);
-  const rt = side.length ? side.reduce((a, b) => a + b + 7, 1) : 0, down = place && T + rt + 24 + Math.min(inkW(place, 12.5), 134) > room, low = (time || due) && T + rt > room, tm = time ? html`<span>${time}</span>` : '', du = due ? html`<${Due} d=${due} done=${t.done} on=${ctx.on} />` : '';
+  const room = Math.min(innerWidth, 620) - (innerWidth < 375 ? 24 : 32) - 78 - (em ? 23 : 0) - (ctx.quick ? 34 : 0), T = inkW(t.title || 'Sin título', 16, 400, -.176) + (rep ? 19 : 0) + (t.notes ? 19 : 0), side = [since && inkW(since, 14), time && inkW(time, 14), due && inkW(ctx.on === due ? 'Límite' : relDay(due), 14, 520) + 17].filter(Boolean);
+  const rt = side.length ? side.reduce((a, b) => a + b + 7, 1) : 0, down = place && T + rt + 24 + Math.min(inkW(place, 12.5), 134) > room, low = (since || time || due) && T + rt > room, tm = html`${since ? html`<span>${since}</span>` : ''}${time ? html`<span>${time}</span>` : ''}`, du = due ? html`<${Due} d=${due} done=${t.done} on=${ctx.on} />` : '';
   if (low) meta.unshift(tm, du);
   if (down) meta.push(html`<span class="in-p">${place}</span>`);
   const sel = UI.sel && UI.sel.has(t.id);
   const tap = () => { if (ctx.trash) return trashMenu(t, 'tasks'); if (ctx.ghost) return toast(`Se repite: ${repLabel(t.repeat).toLowerCase()}`); if (UI.sel) { sel ? UI.sel.delete(t.id) : UI.sel.add(t.id); tick(); return commit({ anim: false }); } openTask(t.id); };
-  const say = [t.title || 'Sin título', time, due && (due < today() && !t.done ? 'atrasada, límite ' : 'límite ') + relDay(due, true).toLowerCase(), place && 'en ' + place, t.repeat && 'se repite', t.notes && 'con notas', t.check && t.check.length && `${t.check.filter(c => c.d).length} de ${t.check.length} pasos`, ...(t.tags || []).map(g => 'etiqueta ' + g)].filter(Boolean).join(', ');
+  const say = [t.title || 'Sin título', since && 'desde ' + (since === 'Ayer' ? '' : 'el ') + since.toLowerCase(), time, due && (due < today() && !t.done ? 'atrasada, límite ' : 'límite ') + relDay(due, true).toLowerCase(), place && 'en ' + place, t.repeat && 'se repite', t.notes && 'con notas', t.check && t.check.length && `${t.check.filter(c => c.d).length} de ${t.check.length} pasos`, ...(t.tags || []).map(g => 'etiqueta ' + g)].filter(Boolean).join(', ');
   return html`<div class=${'row' + (t.done ? ' done' : '') + (ctx.ghost ? ' ghost' : '') + (sel ? ' sel' : '')} data-id=${t.id} data-k=${ctx.ghost ? null : 'r'} data-fixed=${ctx.trash ? 1 : null}>
     <div class="row-bg" aria-hidden="true"><span class="a-done"><${Ic} n="check" s=${18} w=${2.6} /></span><span class="a-when"><${Ic} n="calendar-days" s=${18} w=${2} /></span><span class="a-trash"><${Ic} n="trash-2" s=${18} w=${2} /></span></div>
     <div class="row-in" onClick=${e => { e.stopPropagation(); tap(); }}>
       ${UI.sel && !ctx.ghost ? html`<span aria-hidden="true" class=${'chk pick' + (sel ? ' on' : '')}><${Box} round /></span>` : ctx.ghost ? html`<span class="chk"><${Ic} n="repeat" s=${15} w=${2} /></span>` : html`<${Chk} on=${t.done} cls=${ctx.round ? 'round' : ''} label=${'Completar ' + t.title} onTap=${() => ctx.trash ? trashMenu(t, 'tasks') : toggleDone(t.id)} />`}
-      <div class="tx" role=${UI.sel && !ctx.ghost ? 'checkbox' : 'button'} aria-checked=${UI.sel && !ctx.ghost ? !!sel : null} aria-label=${say} tabindex="0" onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); tap(); } if (e.key === ' ') { e.preventDefault(); toggleDone(t.id); } }}><div class="ti">${em ? html`<span class="emo">${em1(em)}</span>` : ''}<span class="tt"><span>${t.title || 'Sin título'}</span></span></div>${meta.length ? html`<div class=${'me' + (em ? ' in' : '')}>${meta}</div>` : ''}</div>
-      <div class="rt" aria-hidden="true">${t.notes ? html`<${Ic} n="list" s=${13} w=${2} c="hasn" />` : ''}${t.repeat && !ctx.ghost ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${low ? '' : tm}${low ? '' : du}</div>${place && !down ? html`<span class="ptag" aria-hidden="true">${place}</span>` : ''}
+      <div class="tx" role=${UI.sel && !ctx.ghost ? 'checkbox' : 'button'} aria-checked=${UI.sel && !ctx.ghost ? !!sel : null} aria-label=${say} tabindex="0" onKeyDown=${e => { if (e.key === 'Enter') { e.preventDefault(); tap(); } if (e.key === ' ') { e.preventDefault(); toggleDone(t.id); } }}><div class="ti">${em ? html`<span class="emo">${em1(em)}</span>` : ''}<span class="tt"><span>${t.title || 'Sin título'}</span>${rep || t.notes ? html`<span class="tk" aria-hidden="true">${rep ? html`<${Ic} n="repeat" s=${13} w=${2} />` : ''}${t.notes ? html`<${Ic} n="list" s=${13} w=${2} />` : ''}</span>` : ''}</span></div>${meta.length ? html`<div class=${'me' + (em ? ' in' : '')}>${meta}</div>` : ''}</div>
+      <div class="rt" aria-hidden="true">${low ? '' : tm}${low ? '' : du}</div>${place && !down ? html`<span class="ptag" aria-hidden="true">${place}</span>` : ''}
       ${ctx.quick && !t.done && !UI.sel ? html`<button class="quick" aria-label=${'Pasar a ' + relDay(ctx.quick, true)} onClick=${e => { e.stopPropagation(); dayPop(ctx.quick); setWhen([t.id], { when: ctx.quick }); }}><${Ic} n="plus" s=${16} w=${2.2} /></button>` : ''}
     </div></div>`;
 }
