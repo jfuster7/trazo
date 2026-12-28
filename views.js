@@ -199,7 +199,7 @@ function WeekStrip() {
   useEffect(() => { let W = ref.current.offsetWidth; const ro = new ResizeObserver(() => { const el = ref.current; if (el && el.offsetWidth !== W) { W = el.offsetWidth; el.scrollTo({ left: Math.floor(diffDays(UI.day, w0) / 7) * W, behavior: 'instant' }); } }); ro.observe(ref.current); return () => ro.disconnect(); }, [w0]);
   // sólo se repinta si cambia el día elegido o en qué días hay tareas
   const mon = +T.slice(5, 7), btns = useMemo(() => days.map((d, j) => { const x = D(d), m1 = x.getDate() === 1 || j % 7 === 0 && x.getMonth() + 1 !== mon && x.getDate() < 26; return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}>${m1 ? html`<em>${MO[x.getMonth()].slice(0, 3)}</em>` : ''}<small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; }), [w0, T, UI.day, Object.keys(cnt).sort().join()]);
-  return html`<div class="card week"><div class="strip hs" ref=${ref} onScroll=${mark}><div class="strip-in" style=${`width:${N * 100}%`}><i class="day-th" style=${`width:${100 / N / 7}%;transform:translateX(${i * 100}%)`}></i>
+  return html`<div class="card week"><div class="strip hs" ref=${ref} onScroll=${mark}><div class="strip-in" style=${`width:${N * 100}%`}><i class="day-th" style=${`width:calc(100cqw / 7);transform:translateX(calc(${i} * 100cqw / 7))`}></i>
     ${btns}
   </div></div></div>`;
 }
