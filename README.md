@@ -40,6 +40,13 @@ Una tarea con día y hora manda una notificación (Web Push) a los dispositivos 
 - Cambiar, completar o borrar una tarea no necesita cancelar nada: el aviso antiguo llega, ve que ya no cuadra y se descarta.
 - Cada dispositivo es una fila de Notion con clave `push/…`. Las claves de firma salen de `TRAZO_PASSWORD` y `NOTION_TOKEN`: no hay más variables que configurar.
 
+## Widget del iPhone
+
+`api/widget.js` es la única entrada del widget: lee las tareas con fecha hasta dentro de 8 días y las marca o desmarca. No puede borrar ni editar nada más.
+
+- El widget pide una clave, que nace sin permiso, y abre la web con `?vincular=…`. Con la sesión abierta, «Vincular widget» le da permiso (`api/vinculo.js`); la fila `widget/…` de Notion guarda sólo el identificador, nunca la clave.
+- Se quita en Ajustes > Widget, o cambiando `TRAZO_PASSWORD`.
+
 ## Publicar
 
 `node stamp.mjs` antes de cada subida: marca la versión en `sw.js` para que los dispositivos descarguen los archivos nuevos (la web abre siempre con lo guardado, también sin conexión).
@@ -52,6 +59,7 @@ Con Python, Playwright y Chrome:
 python3 tests/web.py     # guardado, copia de seguridad y uso sin conexión
 python3 tests/sync.py    # sincronización, con una imitación de Notion
 python3 tests/avisos.py  # avisos, de activarlos a tocarlos
+python3 tests/widget.py  # vincular el widget, leer, marcar y desvincular
 python3 tests/gest.py    # gestos táctiles
 python3 tests/flows.py   # proyectos, áreas, selección, papelera
 python3 tests/loop.py    # deshacer, horas escritas, volver y abrir, saltos y giro

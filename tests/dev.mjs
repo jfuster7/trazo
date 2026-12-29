@@ -13,7 +13,7 @@ const val = p => p && p.date ? p.date.start : null;
 const hit = (pg, f) => {
   if (!f) return true; if (f.and) return f.and.every(x => hit(pg, x)); if (f.or) return f.or.some(x => hit(pg, x));
   if (f.timestamp) { const c = f.last_edited_time, t = Date.parse(pg.last_edited_time); return c.on_or_after ? t >= Date.parse(c.on_or_after) : t < Date.parse(c.before); }
-  const p = pg.properties[f.property]; if (f.rich_text) return f.rich_text.starts_with ? str(p).startsWith(f.rich_text.starts_with) : str(p) === f.rich_text.equals; if (f.select) return !!(p && p.select && p.select.name === f.select.equals); if (f.checkbox) return !!(p && p.checkbox) === f.checkbox.equals; if (f.date) return !!val(p) && Date.parse(val(p)) >= Date.parse(f.date.on_or_after);
+  const p = pg.properties[f.property]; if (f.rich_text) return f.rich_text.starts_with ? str(p).startsWith(f.rich_text.starts_with) : str(p) === f.rich_text.equals; if (f.select) return !!(p && p.select && p.select.name === f.select.equals); if (f.checkbox) return !!(p && p.checkbox) === f.checkbox.equals; if (f.date) return !!val(p) && (f.date.on_or_before ? Date.parse(val(p)) <= Date.parse(f.date.on_or_before) : Date.parse(val(p)) >= Date.parse(f.date.on_or_after));
   throw new Error('filtro sin imitar');
 };
 const minute = () => new Date(Math.floor(Date.now() / 6e4) * 6e4).toISOString();
@@ -28,7 +28,7 @@ function fake(method, path, body) {
 const body = q => new Promise(r => { const s = []; q.on('data', d => s.push(d)); q.on('end', () => { q.bin = Buffer.concat(s); r(q.bin.toString()); }); });
 process.env.NOTION_API = `http://localhost:${port}/_notion`; process.env.NOTION_TOKEN ??= 'prueba'; process.env.TRAZO_PASSWORD ??= 'contraseña de prueba';
 process.env.TRAZO_COLA = `http://localhost:${port}/_cola`; const cola = [], avisos = []; let pushCode = 201; const { deliver } = await import('../api/_avisos.js');
-const fn = {}; for (const n of ['session', 'sync', 'cron', 'push']) fn[n] = await import(`../api/${n}.js`);
+const fn = {}; for (const n of ['session', 'sync', 'cron', 'push', 'widget', 'vinculo']) fn[n] = await import(`../api/${n}.js`);
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 createServer(async (q, s) => {
   const u = new URL(q.url, 'http://localhost:' + port), b = await body(q);

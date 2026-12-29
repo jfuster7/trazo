@@ -380,7 +380,7 @@ function Ajustes() {
       <${Li} icon="tag" label="Etiquetas" val=${Q.tags().length || ''} onTap=${() => push('tags')} />
       <${Li} icon="sunrise" label="Agrupar por momento del día" right=${html`<${Switch} on=${s.slots} label="Agrupar por momento del día" onFlip=${v => setPref({ slots: v })} />`} />
       <${Li} icon="smile" label="Iconos automáticos" right=${html`<${Switch} on=${s.autoEmoji} label="Iconos automáticos" onFlip=${v => setPref({ autoEmoji: v })} />`} /></div>
-    <div class="card lst big">${AVISOS ? html`<${Li} icon="bell" label="Avisos" val=${AV.label()} onTap=${() => AV.menu()} />` : ''}<${Li} icon="hand" label="Gestos" onTap=${() => push('gestures')} /><${Li} icon="shield-check" label="Copia de seguridad" onTap=${() => push('backup')} /><${Li} icon="trash-2" label="Papelera" val=${tr || ''} onTap=${() => push('trash')} /></div>
+    <div class="card lst big">${AVISOS ? html`<${Li} icon="bell" label="Avisos" val=${AV.label()} onTap=${() => AV.menu()} />` : ''}${SY.st.in ? html`<${Li} icon="layout-grid" label="Widget" onTap=${() => VIN.menu()} />` : ''}<${Li} icon="hand" label="Gestos" onTap=${() => push('gestures')} /><${Li} icon="shield-check" label="Copia de seguridad" onTap=${() => push('backup')} /><${Li} icon="trash-2" label="Papelera" val=${tr || ''} onTap=${() => push('trash')} /></div>
     <div class="card lst big"><${Li} icon="circle-question-mark" label="Añadir la guía de inicio" onTap=${() => { seedGuide(); }} /><${Li} icon="cloud" label="Sincronización" val=${syncLabel()} onTap=${syncMenu} /></div></div>`}<//>`;
 }
 function Progress({ k }) {

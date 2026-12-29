@@ -105,10 +105,10 @@ const SY = (() => {
     try {
       const r = await call('session'); Object.assign(st, r); let solo = false; try { solo = localStorage.getItem(LSOLO); } catch (e) { }
       if (r.configured && !r.in && !solo) { st.login = true; whenIdle(() => commit({ anim: false })); }
-      if (r.in) run(); paint();
+      if (r.in) run(); paint(); VIN.go();
     } catch (e) { if (Object.keys(B.items).length) { st.configured = st.in = true; st.err = 'red'; next(8000); } }
   }
-  async function enter(password) { await call('session', { method: 'POST', body: JSON.stringify({ password }) }); try { localStorage.removeItem(LSOLO); } catch (e) { } Object.assign(st, { in: true, login: false, err: '' }); fails = 0; commit({ anim: false }); run(); }
+  async function enter(password) { await call('session', { method: 'POST', body: JSON.stringify({ password }) }); try { localStorage.removeItem(LSOLO); } catch (e) { } Object.assign(st, { in: true, login: false, err: '' }); fails = 0; commit({ anim: false }); run(); VIN.go(); }
   async function leave() { await AV.disable(true); try { await call('session', { method: 'DELETE' }); } catch (e) { return toast('No se ha podido cerrar la sesión'); } solo(); toast('Sesión cerrada. Tus tareas siguen en este dispositivo.'); }
   function solo() { clearTimeout(timer); try { localStorage.setItem(LSOLO, '1'); } catch (e) { } Object.assign(st, { in: false, login: false }); commit({ anim: false }); }
   return { st, call, init, run, poke, enter, leave, solo, pending, get base() { return B; } };
