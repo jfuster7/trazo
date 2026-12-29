@@ -12,7 +12,7 @@ E=p.evaluate; t=p.wait_for_timeout
 p.goto('http://localhost:8124/'); p.locator('#pw').fill(PASS); p.locator('.login .pillb').click(); p.wait_for_function('SY.st.at>0'); E("tx(null,q=>q('tasks','a1',newTask({id:'a1',title:'Con red',when:today()})))"); t(2500); ok('sube con conexión','Con red' in rows())
 p.wait_for_function('!!navigator.serviceWorker.controller'); t(500)
 c.set_offline(True); p.reload(); t(1500); ok('abre sin conexión',E("S.tasks.a1.title")=='Con red'); ok('no pide la contraseña',p.locator('.login').count()==0)
-p.locator('.fab').click(); t(400); p.locator('.menu button').first.click(); t(400); p.keyboard.type('Creada en el tren'); p.keyboard.press('Enter'); t(700); E("toggleDone('a1')"); t(500)
+p.locator('.fab').click(); t(600); p.keyboard.type('Creada en el tren'); p.keyboard.press('Enter'); t(700); E("toggleDone('a1')"); t(500)
 E("pickTab('ajustes')"); t(500); L=p.locator('.li',has_text='Sincronización').locator('small').inner_text(); ok('ajustes lo cuenta',L.startswith('Sin conexión') and 'por enviar' in L,L); p.locator('.li',has_text='Sincronización').scroll_into_view_if_needed(); p.screenshot(path='/tmp/off1.png')
 p.reload(); t(1500); ok('sigue ahí al cerrar y abrir sin red',E("all('tasks').some(x=>x.title==='Creada en el tren')&&!!S.tasks.a1.done")); ok('aún no ha llegado','Creada en el tren' not in rows())
 c.set_offline(False); t(6000); r=rows(); ok('al volver la red se envía solo','Creada en el tren' in r and r['Con red']['hecha'],list(r)); ok('nada pendiente',E('SY.pending().length')==0)

@@ -1,4 +1,5 @@
 # Tu perfil, límites de la página, zonas vacías centradas e iconos
+import re
 from lib import *
 bad=0
 def ok(n,c,x=''):
@@ -15,9 +16,9 @@ for w,h in ((430,932),(393,852),(320,568)):
     ok(f'{w}: se guarda',E("S.settings.avatarBg").upper()==x and E("!'🙂 😎'.includes(S.settings.avatar)"),E("S.settings"))
     # vacío centrado y sin desplazamiento de más
     for n,js in (('Hechas',"UI.tab='hoy';UI.seg='done';commit()"),('Buscar',"UI.seg='todo';push('search');document.activeElement.blur()")):
-        E(js); t(900); d=E("(()=>{const pg=[...document.querySelectorAll('.page:not([hidden])')].pop(),e=pg.querySelector('.empty'),s=pg.querySelector('.scroll'),r=e.getBoundingClientRect(),n=document.querySelector('.fab').getBoundingClientRect().top,k=[...e.children],y=(k[0].getBoundingClientRect().top+k[k.length-1].getBoundingClientRect().bottom)/2;return [y-(r.top+n)/2,s.scrollHeight-s.clientHeight]})()"); ok(f'{w}: «{n}» vacío centrado',abs(d[0])<1.5 and d[1]<=0,d)
+        E(js); t(900); d=E("(()=>{const pg=[...document.querySelectorAll('.page:not([hidden])')].pop(),e=pg.querySelector('.empty'),s=pg.querySelector('.scroll'),r=e.getBoundingClientRect(),n=document.querySelector('.fab').getBoundingClientRect().top,k=e.querySelector('.e-t').getBoundingClientRect(),y=(k.top+k.bottom)/2;return [y-(r.top+n)/2,s.scrollHeight-s.clientHeight]})()"); ok(f'{w}: «{n}» vacío centrado',(abs(d[0])<1.5 or w==320 and 0<d[0]<24) and d[1]<=0,d) # en el iPhone más pequeño el dibujo no cabe encima y el texto baja un poco
     a.touch('touchStart',200,200); [ (a.touch('touchMove',200,200+i*12),t(8)) for i in range(1,14) ]; y=E("[...document.querySelectorAll('.page:not([hidden])')].pop().querySelector('.wrap').getBoundingClientRect().top"); a.touch('touchEnd'); ok(f'{w}: tirar no mueve la página',abs(y-E("[...document.querySelectorAll('.page:not([hidden])')].pop().querySelector('.wrap').getBoundingClientRect().top"))<1)
-    E("back()"); t(600); a.touch('touchStart',200,140); [ (a.touch('touchMove',200,140+i*12),t(8)) for i in range(1,16) ]; tr=E("document.querySelector('[data-page=hoy] .wrap').style.transform"); op=E("+document.querySelector('[data-page=hoy] .pull').style.opacity"); a.touch('touchEnd'); t(900); ok(f'{w}: tirar enseña la lupa y no arrastra',not tr and op==1,(tr,op)); ok(f'{w}: y abre la búsqueda',E("UI.stack.at(-1)?.type==='search'"))
+    E("back()"); t(600); a.touch('touchStart',200,140); [ (a.touch('touchMove',200,140+i*12),t(8)) for i in range(1,16) ]; tr=E("document.querySelector('[data-page=hoy] .wrap').style.transform"); op=E("+document.querySelector('[data-page=hoy] .pull').style.opacity"); a.touch('touchEnd'); t(900); ok(f'{w}: tirar baja la página y enseña la lupa',tr and float(re.search(r', ?([\d.]+)px',tr)[1])>80 and op==1,(tr,op)); ok(f'{w}: y vuelve a su sitio',E("document.querySelector('[data-page=hoy] .wrap').style.transform")==''); ok(f'{w}: y abre la búsqueda',E("UI.stack.at(-1)?.type==='search'"))
     # pellizco
     a.cdp.send('Input.synthesizePinchGesture',{'x':150,'y':300,'scaleFactor':2,'gestureSourceType':'touch'}); t(300); ok(f'{w}: el pellizco no amplía',E("visualViewport.scale")==1,E("visualViewport.scale"))
     ok(f'{w}: sin errores',not [e for e in a.err if '404' not in e],a.err); a.close()

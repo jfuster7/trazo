@@ -266,8 +266,8 @@ function openQuick(preset, at) {
   if (p[fld] == null) { const L = fld === 'dord' ? Q.day(UI.day) : openTasks(); if (L.length) p[fld] = Math.min(...L.map(t => t[fld] ?? t.ord)) - 1000; } // se queda la primera, donde estaba la tarjeta
   openCard({ title: 'Nueva tarea', body: Quick, preset: p, at, seat: seatFor(at) }, '#q-title');
 }
-function fabTap(el) { // dentro de un proyecto o una lista, + crea una tarea ahí; en las páginas principales y las áreas se elige qué crear
-  const p = topOf(); if (p && p.type !== 'area') return openQuick({});
+function fabTap(el) { // en Hoy, un proyecto o una lista, + crea una tarea ahí; en Proyectos, Ajustes y las áreas se elige qué crear
+  const p = topOf(); if (p ? p.type !== 'area' : UI.tab === 'hoy') return openQuick({});
   menu(el, [{ icon: 'circle-check', label: 'Nueva tarea', fn: () => openQuick({}) }, { icon: 'folder-plus', label: 'Nuevo proyecto', fn: () => editProject(null, p ? { area: p.id } : {}) }, !p && { icon: 'square-dashed', label: 'Nueva área', fn: () => editArea() }]);
 }
 function Quick({ c }) {

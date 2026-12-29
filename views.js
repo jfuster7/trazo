@@ -4,7 +4,7 @@ const { h, html, render, useState, useEffect, useLayoutEffect, useRef, useMemo }
 const UI = { tab: 'hoy', stack: [], day: today(), dir: 0, seg: 'todo', open: null, sheets: [], card: null, menu: null, toast: null, sel: null, edit: null, linger: new Map(), folded: {} };
 const root = document.getElementById('app');
 let booted = false;
-// lo que dice que una zona está vacía se centra en ella: entre lo último que hay encima y la barra de abajo
+// el texto que dice que una zona está vacía se centra en ella, con el dibujo encima: entre lo último que hay encima y la barra de abajo
 const offY = n => { let y = 0; for (; n; n = n.offsetParent) y += n.offsetTop; return y; }; // posición sin contar animaciones
 function center() {
   $$('.page:not([hidden])').forEach(pg => {
@@ -12,7 +12,7 @@ function center() {
     const e = $$('.empty', wr).find(n => { const x = n.closest('[inert]'); return !x || !wr.contains(x); }), alone = e && (() => { for (let n = e; n !== wr; n = n.parentElement) for (let s = n.nextElementSibling; s; s = s.nextElementSibling) if (!s.inert && s.offsetHeight) return false; return true; })();
     if (!alone) { if (wr._pad) wr._pad = wr.style.paddingBottom = ''; return; }
     const H = sc.clientHeight, nav = $('.nav'), floor = Math.min(nav && nav.offsetHeight ? nav.offsetTop + nav.firstElementChild.offsetTop : H, window.visualViewport && visualViewport.height < innerHeight - 120 ? visualViewport.height - 8 : H);
-    const y = offY(e) - offY(sc); e.style.minHeight = Math.max(0, floor - y) + 'px';
+    const y = offY(e) - offY(sc); const own = [...e.children].reduce((t, c) => t + (c.offsetHeight ?? 64), 74); e.style.height = Math.max(own, floor - y) + 'px'; e.classList.add('mid');
     wr._pad = 1; wr.style.paddingBottom = '0px'; const rest = offY(wr) + wr.offsetHeight - offY(e) - e.offsetHeight; wr.style.paddingBottom = Math.max(0, H - floor - rest) + 'px';
   });
 }
@@ -177,7 +177,7 @@ function Group({ k, title, group, n, rows, extra, sub }) {
   return html`<div class=${'grp' + (f ? ' folded' : '')} data-k="g" key=${k}>${title != null ? html`<div class="g-head" data-group=${group ?? ''}><button class="g-t" aria-expanded=${!f} onClick=${() => fold(k)}><${Tri} />${title}${f && rows.length ? html`<em>${rows.length}</em>` : ''}</button>${extra || ''}</div>` : ''}${f ? '' : rows}</div>`;
 }
 const Rows = (L, ctx, g) => L.map(t => html`<${Row} key=${t.id} t=${S.tasks[t.id] || t} ctx=${ctx} g=${g} />`);
-const Empty = ({ big, small, act, onAct, full }) => html`<div class="empty" data-k="g"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="5" pathLength="60" stroke-dasharray=${full ? '10 2' : '6 4'} transform="rotate(-88 32 32)" /></svg><p class="serif">${big}</p>${small ? html`<p>${small}</p>` : ''}${act ? html`<button class="pillb" onClick=${onAct}>${act}</button>` : ''}</div>`;
+const Empty = ({ big, small, act, onAct, full }) => html`<div class="empty" data-k="g"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="26" fill="none" stroke="currentColor" stroke-width="5" pathLength="60" stroke-dasharray=${full ? '10 2' : '6 4'} transform="rotate(-88 32 32)" /></svg><div class="e-t"><p class="serif">${big}</p>${small ? html`<p>${small}</p>` : ''}</div>${act ? html`<button class="pillb" onClick=${onAct}>${act}</button>` : ''}</div>`;
 
 /* ───────── Hoy ───────── */
 function setDay(d) {
@@ -198,7 +198,7 @@ function WeekStrip() {
   useLayoutEffect(() => { const el = ref.current, x = wk * el.offsetWidth; if (!el.offsetWidth || Math.abs(el.scrollLeft - x) < 2) { first.current = !el.offsetWidth; return mark(); } el.scrollTo({ left: x, behavior: first.current || RM.matches ? 'instant' : 'smooth' }); first.current = false; mark(); }, [wk, w0]);
   useEffect(() => { let W = ref.current.offsetWidth; const ro = new ResizeObserver(() => { const el = ref.current; if (el && el.offsetWidth !== W) { W = el.offsetWidth; el.scrollTo({ left: Math.floor(diffDays(UI.day, w0) / 7) * W, behavior: 'instant' }); } }); ro.observe(ref.current); return () => ro.disconnect(); }, [w0]);
   // sólo se repinta si cambia el día elegido o en qué días hay tareas
-  const mon = +T.slice(5, 7), btns = useMemo(() => days.map((d, j) => { const x = D(d), m1 = x.getDate() === 1 || j % 7 === 0 && x.getMonth() + 1 !== mon && x.getDate() < 26; return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}>${m1 ? html`<em>${MO[x.getMonth()].slice(0, 3)}</em>` : ''}<small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; }), [w0, T, UI.day, Object.keys(cnt).sort().join()]);
+  const btns = useMemo(() => days.map((d, j) => { const x = D(d); return html`<button key=${d} class=${'day' + (d === UI.day ? ' on' : '') + (d === T ? ' today' : '') + (d < T ? ' past' : '')} data-day=${d} aria-label=${`${WD[x.getDay()]} ${x.getDate()} de ${MO[x.getMonth()]}`} aria-pressed=${d === UI.day} style=${`width:${100 / N / 7}%`} onClick=${() => setDay(d)}><small>${WDs[x.getDay()]}</small><b>${x.getDate()}</b><i class=${cnt[d] ? 'dot' : ''}></i></button>`; }), [w0, T, UI.day, Object.keys(cnt).sort().join()]);
   return html`<div class="card week"><div class="strip hs" ref=${ref} onScroll=${mark}><div class="strip-in" style=${`width:${N * 100}%`}><i class="day-th" style=${`width:calc(100cqw / 7);transform:translateX(calc(${i} * 100cqw / 7))`}></i>
     ${btns}
   </div></div></div>`;

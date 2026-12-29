@@ -400,19 +400,33 @@ document.addEventListener('touchmove', e => {
   e.preventDefault();
 }, { passive: false });
 
-/* ───────── Tirar hacia abajo para buscar: baja la lupa, la página no se mueve ───────── */
+/* ───────── Tirar hacia abajo para buscar: la página baja con el dedo y la lupa crece en el hueco que deja ───────── */
 function pullSearch(sc) {
-  if (!sc || sc._pull) return; sc._pull = 1; const inn = $('.wrap', sc), tip = $('.pull', sc.parentNode); let g = null;
-  const s = new Spring(0, y => { tip.style.opacity = clamp((y - 14) / 40, 0, 1); tip.style.transform = `translate3d(-50%,${y * .55}px,0) scale(${.7 + .3 * clamp(y / 68, 0, 1)})`; tip.classList.toggle('on', y > 68); });
-  sc.addEventListener('touchstart', e => { g = sc.scrollTop <= 0 && !UI.open && !UI.sel && e.touches.length === 1 && !e.target.closest('textarea,input') ? { y: e.touches[0].clientY, x: e.touches[0].clientX } : null; }, { passive: true });
+  if (!sc || sc._pull) return; sc._pull = 1; const inn = $('.wrap', sc), tip = $('.pull', sc.parentNode), GO = 80, D = 520, C = .8; let g = null;
+  const s = new Spring(0, y => {
+    if (y < .3) y = 0; inn.style.transform = y ? `translate3d(0,${y}px,0)` : ''; tip.style.opacity = clamp((y - 18) / 40, 0, 1);
+    tip.style.transform = `translate3d(-50%,${y / 2 - 15}px,0) scale(${.5 + .5 * clamp(y / GO, 0, 1)})`; tip.classList.toggle('on', y > GO && !!g);
+  }, { r: .42 });
+  const rest = v => s.x && s.to(0, { v });
+  sc.addEventListener('touchstart', e => {
+    if (sc.scrollTop > 0 || UI.open || UI.sel || e.touches.length > 1 || e.target.closest('textarea,input')) { g = null; return rest(); }
+    const x = s.x; if (Spring.live.has(s)) s.set(x); // si aún está volviendo, se agarra donde está
+    g = { y: e.touches[0].clientY - x * D / (C * (D - x)), x: e.touches[0].clientX, y0: e.touches[0].clientY, tr: new Track() }; g.tr.add(g.x, g.y0);
+  }, { passive: true });
   sc.addEventListener('touchmove', e => {
-    if (!g || R && R.mode || F) return; const dy = e.touches[0].clientY - g.y, dx = e.touches[0].clientX - g.x;
-    if (!g.on) { if (dy <= 0 || Math.abs(dx) > dy) { if (Math.abs(dx) + Math.abs(dy) > 3) g = null; return; } g.on = 1; if (R) endRow(true); }
-    e.preventDefault(); const was = s.x > 68; s.set(dy > 0 ? rubber(dy, 320) : 0); if (!was && s.x > 68) tick();
+    if (!g || R && R.mode || F) return; const t = e.touches[0], dy = t.clientY - g.y0, dx = t.clientX - g.x; g.tr.add(t.clientX, t.clientY);
+    if (!g.on) { if (dy <= 0 || Math.abs(dx) > dy) { if (Math.abs(dx) + Math.abs(dy) > 3) { g = null; rest(); } return; } g.on = 1; inn.style.willChange = 'transform'; if (R) endRow(true); }
+    e.preventDefault(); const was = s.x > GO, o = t.clientY - g.y; s.set(o > 0 ? rubber(o, D, C) : 0); if (was !== s.x > GO) tick();
   }, { passive: false });
-  const end = () => { if (!g || !g.on) { g = null; return; } g = null; const go = s.x > 68; hush(); if (!go || !$('.xf', inn)) { s.to(0, { r: .4 }); if (go) openSearch(); return; }
-    s.set(0); openSearch(); };
-  sc.addEventListener('touchend', end); sc.addEventListener('touchcancel', () => { g = null; s.to(0); });
+  const end = ok => {
+    const o = g; g = null; inn.style.willChange = ''; if (!o || !o.on) return rest(); hush(); const y = s.x, v = o.tr.v[1] * .5;
+    if (!ok || y <= GO) return rest(v);
+    if (!$('.xf', inn)) { openSearch(); return rest(Math.min(v, 0)); } // en Hoy, la página vuelve a su sitio mientras aparece la búsqueda
+    // aquí el campo está en la propia página: va a su sitio de una vez, para que el cursor no salte, y lo demás sube con suavidad
+    s.set(0); openSearch(); $$(':scope > :not(:has(.xf)), .hi > :not(.xf)', inn).forEach(n => anim(n, { transform: [`translateY(${y}px)`, 'none'] }, { duration: 420 }));
+    anim(tip, { opacity: [1, 0], transform: [`translate3d(-50%,${y / 2 - 15}px,0)`, 'translate3d(-50%,-6px,0) scale(.7)'] }, { duration: 220 });
+  };
+  sc.addEventListener('touchend', () => end(true)); sc.addEventListener('touchcancel', () => end(false));
 }
 
 /* ───────── Hojas inferiores ───────── */

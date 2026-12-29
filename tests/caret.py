@@ -11,8 +11,9 @@ def tap(s): b=a.box(s); p.touchscreen.tap(b['x']+b['width']/2,b['y']+b['height']
 E("pickTab('proyectos')"); t(500); a.shot('k3'); moves('buscar en Proyectos',lambda:tap('[data-page=proyectos] .xf-b')); a.shot('k4'); tap('[data-page=proyectos] .xf-x'); t(500)
 moves('tirar en Proyectos',lambda:a.drag([(200,150),(200,420)],settle=60)); E('closeFind()'); t(400)
 E("pickTab('ajustes')"); t(500); moves('buscar en Ajustes',lambda:tap('[data-page=ajustes] .xf-b')); a.shot('k5'); E('closeFind()'); t(300); E("pickTab('hoy')"); t(400)
+moves('+ en Hoy crea la tarea',lambda:tap('.fab')); ok('sin menú',E('!!UI.card&&!UI.menu')); p.keyboard.press('Escape'); t(500); E("pickTab('proyectos')"); t(400)
 def new(i): tap('.fab'); t(400); p.locator('.menu button').nth(i).click()
 for i,n in enumerate(('tarea nueva','proyecto nuevo','área nueva')): moves(n,lambda:new(i)); p.keyboard.press('Escape'); t(500)
 # cerrar la búsqueda deslizando desde el borde
-a.drag([(200,150),(200,420)],settle=60); t(500); a.drag([(4,400),(330,400)]); t(900); ok('se cierra deslizando',E('UI.stack.length')==0)
+E("pickTab('hoy')"); t(500); a.drag([(200,150),(200,420)],settle=60); t(500); a.drag([(4,400),(330,400)]); t(900); ok('se cierra deslizando',E('UI.stack.length')==0)
 print(a.err); a.close()
